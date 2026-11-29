@@ -205,6 +205,11 @@
       focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60
       transition-all duration-200;
   }
+  /* Menu bên của khu quản lý: chữ 15px, mỗi mục cao 40px. Chỉ khi danh sách không vừa chiều cao màn hình
+     (DashboardShell đo và gắn data-density 1 → 2) mới thu dần 40 → 36 → 32px; cỡ chữ luôn giữ nguyên. */
+  .side-panel { --side-top: 1.5rem; --side-avatar: 2.5rem; --side-card: 0.75rem; --side-icon: 2rem; --side-item: 0.25rem; --side-gap: 0.125rem; --side-group: 0.75rem; --side-text: 0.9375rem; --side-label: 0.6875rem; --side-name-lines: 2; }
+  .side-panel[data-density='1'] { --side-top: 0.75rem; --side-card: 0.625rem; --side-item: 0.125rem; --side-group: 0.5rem; }
+  .side-panel[data-density='2'] { --side-top: 0.75rem; --side-avatar: 2.25rem; --side-card: 0.5rem; --side-icon: 1.75rem; --side-item: 0.125rem; --side-group: 0.25rem; --side-name-lines: 1; }
   .btn-danger {
     @apply inline-flex items-center justify-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg font-medium shadow-sm
       hover:bg-red-700 hover:shadow-md active:scale-[0.98]

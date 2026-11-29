@@ -35,6 +35,8 @@ const PATHS = {
   pin: 'M9 4h6M10 4v5l-3 5h10l-3-5V4M12 14v6',
   logout: 'M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1',
   menu: 'M4 6h16M4 12h16M4 18h16',
+  // Đóng / mở menu bên (Lucide, ISC)
+  panelLeft: ['M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z', 'M9 3v18'],
   x: 'M6 18L18 6M6 6l12 12',
   check: 'M5 13l4 4L19 7',
   chevronRight: 'M9 5l7 7-7 7',

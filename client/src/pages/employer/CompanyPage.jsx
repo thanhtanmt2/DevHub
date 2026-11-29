@@ -146,7 +146,7 @@ export default function CompanyPage() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto pb-10">
+    <div className="pb-10">
       <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Hồ sơ Doanh nghiệp</h1>
