@@ -37,6 +37,11 @@ const PATHS = {
   menu: 'M4 6h16M4 12h16M4 18h16',
   // Đóng / mở menu bên (Lucide, ISC)
   panelLeft: ['M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z', 'M9 3v18'],
+  // Thu gọn / mở rộng cột Kanban, phím Enter, nhãn (Lucide, ISC)
+  foldHorizontal: ['M2 12h6', 'M22 12h-6', 'M12 2v2', 'M12 8v2', 'M12 14v2', 'M12 20v2', 'm19 9-3 3 3 3', 'm5 15 3-3-3-3'],
+  unfoldHorizontal: ['M16 12h6', 'M8 12H2', 'M12 2v2', 'M12 8v2', 'M12 14v2', 'M12 20v2', 'm19 15 3-3-3-3', 'm5 9-3 3 3 3'],
+  cornerDownLeft: ['M20 4v7a4 4 0 0 1-4 4H4', 'm9 10-5 5 5 5'],
+  tag: ['M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z', 'M7.5 7.5h.01'],
   x: 'M6 18L18 6M6 6l12 12',
   check: 'M5 13l4 4L19 7',
   chevronRight: 'M9 5l7 7-7 7',

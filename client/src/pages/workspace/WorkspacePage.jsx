@@ -1257,11 +1257,11 @@ function TaskDetailDrawer({ taskId, members, canManage, onClose, workspaceId, wo
 }
 
 // ─── Create Task Modal ────────────────────────────────────────────────────────
-function CreateTaskModal({ workspaceId, members, workload = {}, onClose, onCreated }) {
+function CreateTaskModal({ workspaceId, members, workload = {}, initial, onClose, onCreated }) {
   useEscapeKey(onClose);
   const [form, setForm] = useState({
     title: '', description: '', priority: 'MEDIUM', deadline: '',
-    labels: [], assignee_ids: [], sub_tasks: []
+    labels: [], assignee_ids: [], sub_tasks: [], ...initial, // initial: nội dung đang nhập dở ở ô tạo nhanh
   });
   const [subInput, setSubInput] = useState('');
   const qc = useQueryClient();
@@ -1388,29 +1388,293 @@ function CreateTaskModal({ workspaceId, members, workload = {}, onClose, onCreat
   );
 }
 
+// ─── Tạo task nhanh ngay trong cột (kiểu Jira) ────────────────────────────────
+const addDaysStr = (n) => {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const shortDate = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}` : '');
+const QUICK_DATES = [
+  ['Hôm nay', 0], ['Ngày mai', 1], ['3 ngày nữa', 3], ['1 tuần nữa', 7], ['2 tuần nữa', 14],
+];
+
+// Bảng chọn nổi (vẽ ra ngoài cột để không bị cột cắt mất), mở bên dưới nút hoặc bên trên nếu không đủ chỗ
+function QcPopover({ anchorRef, onClose, width = 232, children }) {
+  const ref = useRef(null);
+  const [pos, setPos] = useState(null);
+  useEffect(() => {
+    const place = () => {
+      const r = anchorRef.current?.getBoundingClientRect();
+      if (!r) return;
+      const h = ref.current?.offsetHeight || 220;
+      const below = r.bottom + 6 + h <= window.innerHeight - 8;
+      setPos({ left: Math.max(8, Math.min(r.left, window.innerWidth - width - 8)), top: below ? r.bottom + 6 : Math.max(8, r.top - 6 - h) });
+    };
+    place();
+    const raf = requestAnimationFrame(place);
+    const onDown = (e) => { if (!ref.current?.contains(e.target) && !anchorRef.current?.contains(e.target)) onClose(); };
+    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); onClose(); } };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey, true); // Esc đóng bảng chọn trước, chưa đóng ô tạo task
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return createPortal(
+    <div ref={ref} data-qc-popover="" role="dialog"
+      style={{ position: 'fixed', left: pos?.left ?? -9999, top: pos?.top ?? -9999, width, zIndex: 90 }}
+      className="bg-white rounded-xl border border-gray-200 shadow-xl py-1.5 max-h-72 overflow-y-auto">
+      {children}
+    </div>,
+    document.body
+  );
+}
+
+function QcOption({ selected, onClick, children }) {
+  return (
+    <button type="button" role="option" aria-selected={selected} onClick={onClick}
+      className={`w-full flex items-center gap-2 px-3 py-1.5 text-sm text-left transition-colors ${selected ? 'bg-primary-50 text-primary-800 font-medium' : 'text-gray-700 hover:bg-gray-50'}`}>
+      {children}
+      {selected && <Icon name="check" className="w-4 h-4 ml-auto text-primary-600" />}
+    </button>
+  );
+}
+
+// Ô tạo task nhanh ở cuối cột: gõ tiêu đề + Enter là tạo; chọn nhanh nhãn, độ ưu tiên, hạn, người làm.
+// Cột "Đang làm" / cột tùy chỉnh: task phải có người làm (cùng quy tắc kéo thả). Tạo xong ô vẫn mở để gõ task tiếp theo.
+function QuickCreateCard({ col, members, workload, onCreate, onExpand, onClose }) {
+  const [title, setTitle] = useState('');
+  const [label, setLabel] = useState('');
+  const [priority, setPriority] = useState('MEDIUM');
+  const [deadline, setDeadline] = useState('');
+  const [assignee, setAssignee] = useState('');
+  const [menu, setMenu] = useState(null); // 'label' | 'priority' | 'deadline' | 'assignee'
+  const [busy, setBusy] = useState(false);
+  const cardRef = useRef(null);
+  const inputRef = useRef(null);
+  const anchors = { label: useRef(null), priority: useRef(null), deadline: useRef(null), assignee: useRef(null) };
+  const needsAssignee = col.status !== 'TODO';
+  const pm = PRIORITY_META[priority];
+  const who = members.find((m) => m.id === assignee);
+  const whoName = who?.CandidateProfile?.User?.full_name;
+
+  // Bấm ra ngoài khi chưa gõ gì thì đóng; đã gõ dở thì giữ lại
+  const titleRef = useRef(title);
+  titleRef.current = title;
+  useEffect(() => {
+    const onDown = (e) => {
+      if (cardRef.current?.contains(e.target) || e.target.closest?.('[data-qc-popover]')) return;
+      if (!titleRef.current.trim()) onClose();
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [onClose]);
+
+  const pick = (fn) => (v) => { fn(v); setMenu(null); inputRef.current?.focus(); };
+  const draft = () => ({ title: title.trim(), priority, deadline, labels: label ? [label] : [], assignee_ids: assignee ? [assignee] : [] });
+  const submit = async () => {
+    const t = title.trim();
+    if (!t || busy) return;
+    if (needsAssignee && !assignee) { setMenu('assignee'); return; }
+    setBusy(true);
+    const ok = await onCreate({ ...draft(), deadline: deadline || undefined });
+    setBusy(false);
+    if (ok) { setTitle(''); requestAnimationFrame(() => inputRef.current?.focus()); }
+  };
+
+  const tool = 'h-8 inline-flex items-center gap-1 rounded-lg px-1 text-xs font-medium transition-colors hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400';
+  return (
+    <div ref={cardRef} className="bg-white rounded-xl border-2 border-primary-400 shadow-md p-2 animate-fade-in">
+      <textarea ref={inputRef} autoFocus rows={2} maxLength={255} value={title}
+        onChange={(e) => setTitle(e.target.value.replace(/\n/g, ' '))}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') { e.preventDefault(); submit(); }
+          if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
+        }}
+        placeholder={needsAssignee ? `Việc gì đang làm? (cột "${col.label}")` : 'Cần làm gì?'}
+        aria-label={`Tiêu đề task mới ở cột ${col.label}`}
+        className="w-full resize-none border-0 bg-transparent p-1.5 text-sm leading-snug text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-0" />
+
+      <div className="flex items-end gap-1">
+       <div className="flex flex-wrap items-center gap-0.5 min-w-0 flex-1">
+        <button ref={anchors.label} type="button" onClick={() => setMenu(menu === 'label' ? null : 'label')} className={tool}
+          title={label ? `Nhãn: ${label}` : 'Chọn nhãn'} aria-label="Chọn nhãn" aria-expanded={menu === 'label'}>
+          {label ? <span className={`px-1.5 py-0.5 rounded ${LABEL_COLORS[label]}`}>{label}</span> : <Icon name="tag" className="w-4 h-4 text-gray-500" />}
+        </button>
+        <button ref={anchors.priority} type="button" onClick={() => setMenu(menu === 'priority' ? null : 'priority')} className={tool}
+          title={`Độ ưu tiên: ${pm.label}`} aria-label={`Độ ưu tiên: ${pm.label}`} aria-expanded={menu === 'priority'}>
+          <Icon name="flag" className={`w-4 h-4 ${pm.color.split(' ')[0]}`} />
+        </button>
+        <button ref={anchors.deadline} type="button" onClick={() => setMenu(menu === 'deadline' ? null : 'deadline')}
+          className={`${tool} ${deadline ? 'text-primary-700' : 'text-gray-500'}`}
+          title={deadline ? `Hạn ${shortDate(deadline)}` : 'Đặt hạn'} aria-label="Đặt hạn" aria-expanded={menu === 'deadline'}>
+          <Icon name="calendar" className="w-4 h-4" />{deadline && shortDate(deadline)}
+        </button>
+        <button ref={anchors.assignee} type="button" onClick={() => setMenu(menu === 'assignee' ? null : 'assignee')}
+          className={`${tool} ${needsAssignee && !assignee ? 'text-amber-600' : 'text-gray-500'}`}
+          title={whoName ? `Người làm: ${whoName}` : 'Giao cho'} aria-label="Chọn người làm" aria-expanded={menu === 'assignee'}>
+          {whoName ? <Avatar name={whoName} size="sm" className="!w-6 !h-6 !text-[0.625rem]" /> : (
+            <span className={`w-6 h-6 rounded-full border border-dashed flex items-center justify-center ${needsAssignee ? 'border-amber-400' : 'border-gray-300'}`}>
+              <Icon name="user" className="w-3.5 h-3.5" />
+            </span>
+          )}
+        </button>
+       </div>
+
+        <div className="flex items-center gap-0.5 flex-shrink-0">
+          <button type="button" onClick={() => onExpand(draft())} className={`${tool} text-gray-400 hover:text-gray-700`}
+            title="Mở form đầy đủ (mô tả, subtask, nhiều người làm)" aria-label="Mở form đầy đủ">
+            <Icon name="maximize" className="w-4 h-4" />
+          </button>
+          <button type="button" onClick={submit} disabled={!title.trim() || busy}
+            className="w-8 h-8 inline-flex items-center justify-center rounded-lg bg-primary-600 text-white hover:bg-primary-700 disabled:bg-gray-100 disabled:text-gray-400 transition-colors"
+            title="Tạo task (Enter)" aria-label="Tạo task">
+            {busy ? <span className="w-3.5 h-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" /> : <Icon name="cornerDownLeft" className="w-4 h-4" />}
+          </button>
+        </div>
+      </div>
+      {needsAssignee && !assignee && title.trim() && (
+        <p className="px-1.5 pt-1 text-[0.6875rem] text-amber-700">Chọn người làm để tạo thẳng vào cột này.</p>
+      )}
+
+      {menu === 'label' && (
+        <QcPopover anchorRef={anchors.label} onClose={() => setMenu(null)}>
+          <QcOption selected={!label} onClick={() => pick(setLabel)('')}><span className="w-2.5 h-2.5 rounded-full border border-gray-300" />Không có nhãn</QcOption>
+          {ALL_LABELS.map((l) => (
+            <QcOption key={l} selected={label === l} onClick={() => pick(setLabel)(l)}>
+              <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${LABEL_COLORS[l]}`}>{l}</span>
+            </QcOption>
+          ))}
+        </QcPopover>
+      )}
+      {menu === 'priority' && (
+        <QcPopover anchorRef={anchors.priority} onClose={() => setMenu(null)} width={200}>
+          {Object.entries(PRIORITY_META).map(([k, v]) => (
+            <QcOption key={k} selected={priority === k} onClick={() => pick(setPriority)(k)}>
+              <Icon name="flag" className={`w-4 h-4 ${v.color.split(' ')[0]}`} />{v.label}
+            </QcOption>
+          ))}
+        </QcPopover>
+      )}
+      {menu === 'deadline' && (
+        <QcPopover anchorRef={anchors.deadline} onClose={() => setMenu(null)} width={220}>
+          {QUICK_DATES.map(([text, n]) => {
+            const v = addDaysStr(n);
+            return (
+              <QcOption key={text} selected={deadline === v} onClick={() => pick(setDeadline)(v)}>
+                <span className="flex-1">{text}</span><span className="text-xs text-gray-400">{shortDate(v)}</span>
+              </QcOption>
+            );
+          })}
+          <div className="px-3 pt-1.5 pb-1 border-t border-gray-100 mt-1">
+            <label className="block text-[0.6875rem] font-semibold text-gray-500 mb-1">Chọn ngày khác</label>
+            <input type="date" className="input-field !py-1 text-sm" min={todayStr()} value={deadline}
+              onChange={(e) => setDeadline(e.target.value)} />
+          </div>
+          {deadline && (
+            <button type="button" onClick={() => pick(setDeadline)('')} className="w-full px-3 py-1.5 text-left text-sm text-red-600 hover:bg-red-50">Bỏ hạn</button>
+          )}
+        </QcPopover>
+      )}
+      {menu === 'assignee' && (
+        <QcPopover anchorRef={anchors.assignee} onClose={() => setMenu(null)} width={260}>
+          {needsAssignee && !assignee && <p className="px-3 pb-1.5 text-[0.6875rem] text-amber-700">Task ở cột đang làm cần có người làm</p>}
+          {!needsAssignee && <QcOption selected={!assignee} onClick={() => pick(setAssignee)('')}><span className="w-6 h-6 rounded-full border border-dashed border-gray-300" />Chưa giao</QcOption>}
+          {members.map((m) => {
+            const name = m.CandidateProfile?.User?.full_name;
+            return (
+              <QcOption key={m.id} selected={assignee === m.id} onClick={() => pick(setAssignee)(m.id)}>
+                <Avatar name={name} size="sm" className="!w-6 !h-6 !text-[0.625rem]" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">{name}</span>
+                  <span className="block text-[0.625rem] text-gray-400">{MEMBER_ROLE_LABELS[m.role]} · {workload?.[m.id] || 0} task đang làm</span>
+                </span>
+              </QcOption>
+            );
+          })}
+          {!members.length && <p className="px-3 py-2 text-xs text-gray-400">Workspace chưa có thành viên</p>}
+        </QcPopover>
+      )}
+    </div>
+  );
+}
+
 // ─── Main WorkspacePage ───────────────────────────────────────────────────────
-// Ô "+ Thêm cột" ở cuối bảng (Admin / Lead): bấm để nhập tên và chọn màu ngay tại chỗ
-function AddColumnTile({ onAdd, busy }) {
+// Thêm cột (Admin / Lead): không chiếm chỗ trên bảng. Đưa chuột tới mép phải của bảng (kể cả phần lề sát mép màn hình) hoặc Tab tới
+// thì nút "Thêm cột" trượt ra nổi trên bảng, bấm để nhập tên + chọn màu ngay tại chỗ. Đang nhập dở thì không tự ẩn.
+const EDGE_PX = 24; // bề rộng vùng mép phải kích hoạt nút
+function AddColumnEdge({ onAdd, busy }) {
+  const [shown, setShown] = useState(false);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [color, setColor] = useState('blue');
+  const boxRef = useRef(null);
+  const hideTimer = useRef(null);
+  const live = useRef({ shown: false, open: false });
+  live.current = { shown, open };
+  const show = () => { clearTimeout(hideTimer.current); hideTimer.current = null; setShown(true); };
+  const hideSoon = () => { clearTimeout(hideTimer.current); hideTimer.current = setTimeout(() => { hideTimer.current = null; setShown(false); }, 250); };
+  const close = () => { setOpen(false); setName(''); setShown(false); };
+  useEffect(() => () => clearTimeout(hideTimer.current), []);
+  // Theo dõi vị trí chuột trên cả trang: tới mép phải vùng bảng (hoặc vượt ra lề ngoài) thì hiện, rời đi thì ẩn
+  useEffect(() => {
+    const onMove = (e) => {
+      const box = boxRef.current;
+      const area = box?.parentElement;
+      if (!box || !area) return;
+      const r = area.getBoundingClientRect();
+      const atEdge = e.clientX >= r.right - EDGE_PX && e.clientY >= r.top && e.clientY <= r.bottom;
+      const { shown: s, open: o } = live.current;
+      if (atEdge || box.contains(e.target)) { if (!s || hideTimer.current) show(); }
+      else if (s && !o && !hideTimer.current) hideSoon();
+    };
+    document.addEventListener('pointermove', onMove, { passive: true });
+    document.addEventListener('pointerdown', onMove, { passive: true });
+    return () => {
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerdown', onMove);
+    };
+  }, []);
+  // Bấm ra ngoài khi chưa gõ gì thì đóng; đã gõ dở thì giữ lại để khỏi mất chữ
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => { if (!boxRef.current?.contains(e.target) && !name.trim()) close(); };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [open, name]);
   const submit = async (e) => {
     e.preventDefault();
     if (name.trim().length < 2 || busy) return;
     const ok = await onAdd(name.trim(), color);
-    if (ok) { setName(''); setOpen(false); }
+    if (ok) close();
   };
-  if (!open) {
-    return (
-      <button type="button" onClick={() => setOpen(true)}
-        className="flex-shrink-0 w-[13.75rem] min-h-[12.5rem] rounded-2xl border-2 border-dashed border-gray-300 text-sm font-semibold text-gray-400 hover:text-primary-700 hover:border-primary-300 hover:bg-primary-50/40 transition-colors flex flex-col items-center justify-center gap-2">
-        <Icon name="plus" className="w-6 h-6" />Thêm cột
-      </button>
-    );
-  }
+  const visible = shown || open;
   return (
-    <form onSubmit={submit} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } }}
-      className="flex-shrink-0 w-[13.75rem] rounded-2xl border border-gray-200 bg-white p-3 space-y-3 self-start shadow-sm">
+    <div ref={boxRef} className="absolute inset-y-0 right-0 z-20 w-5 pointer-events-none"
+      onFocus={show} onBlur={(e) => { if (!open && !e.currentTarget.contains(e.relatedTarget)) hideSoon(); }}>
+      <div className={`absolute top-4 right-3 w-[13.75rem] transition-all duration-200 ${visible ? 'opacity-100 translate-x-0 pointer-events-auto' : 'opacity-0 translate-x-3'}`}>
+        {open ? <AddColumnForm {...{ name, setName, color, setColor, submit, busy, close }} /> : (
+          <button type="button" onClick={() => setOpen(true)}
+            className="w-full rounded-2xl border-2 border-dashed border-primary-300 bg-white/95 shadow-lg py-5 text-sm font-semibold text-primary-700 hover:bg-primary-50 transition-colors flex items-center justify-center gap-2">
+            <Icon name="plus" className="w-5 h-5" />Thêm cột
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function AddColumnForm({ name, setName, color, setColor, submit, busy, close }) {
+  return (
+    <form onSubmit={submit} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}
+      className="rounded-2xl border border-gray-200 bg-white p-3 space-y-3 shadow-lg">
       <input autoFocus className="input-field !py-1.5" placeholder="Tên cột, ví dụ: Đang kiểm thử" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} aria-label="Tên cột mới" />
       <div className="flex items-center gap-1.5" role="radiogroup" aria-label="Màu cột">
         {COLUMN_COLOR_KEYS.map((k) => (
@@ -1420,7 +1684,7 @@ function AddColumnTile({ onAdd, busy }) {
       </div>
       <div className="flex gap-2">
         <button type="submit" disabled={name.trim().length < 2 || busy} className="btn-primary text-xs !py-1.5 flex-1">Thêm</button>
-        <button type="button" onClick={() => setOpen(false)} className="btn-secondary text-xs !py-1.5">Hủy</button>
+        <button type="button" onClick={close} className="btn-secondary text-xs !py-1.5">Hủy</button>
       </div>
     </form>
   );
@@ -1435,6 +1699,20 @@ export default function WorkspacePage() {
   const [viewMode, setViewMode] = useState('kanban'); // 'kanban' | 'list'
   const [activeSection, setActiveSection] = useState('board'); // 'board' | 'stats' | 'forum' | 'members' | 'logs'
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [createDraft, setCreateDraft] = useState(null); // nội dung chuyển từ ô tạo nhanh sang form đầy đủ
+  const [quickCol, setQuickCol] = useState(null); // cột đang mở ô tạo task nhanh
+  const listRefs = useRef({}); // vùng cuộn thẻ của từng cột (để cuộn tới task vừa tạo)
+  // Cột đang thu gọn (nhớ theo từng Workspace trên trình duyệt này)
+  const collapseKey = `devhub-ws-collapsed:${id}`;
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return new Set(JSON.parse(localStorage.getItem(collapseKey) || '[]')); } catch { return new Set(); }
+  });
+  const toggleCollapse = (key) => setCollapsed((prev) => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    try { localStorage.setItem(collapseKey, JSON.stringify([...next])); } catch { /* không lưu được thì thôi */ }
+    return next;
+  });
   const [showSettings, setShowSettings] = useState(false); // tùy chỉnh bảng (thêm cột, đổi tên Workspace)
   const [selectedTaskId, setSelectedTaskId] = useState(null);
   const [reviewIntent, setReviewIntent] = useState(null); // 'APPROVE' | 'REVISION' khi kéo task ra khỏi "Chờ duyệt"
@@ -1584,6 +1862,31 @@ export default function WorkspacePage() {
     onError: (e) => toast.error(e.response?.data?.message || 'Chưa thêm được cột'),
   });
 
+  // ─── Tạo task nhanh trong cột ───
+  // Chỉ Admin / Lead tạo task; tạo được ở "Cần làm", "Đang làm" và cột tùy chỉnh (không tạo thẳng vào Chờ duyệt / Hoàn thành)
+  const canQuickCreate = (col) => canManage && ['TODO', 'IN_PROGRESS'].includes(col.status);
+  const quickCreate = async (col, payload) => {
+    let created = null;
+    try {
+      created = (await taskApi.createTask(id, payload)).data?.data;
+      // Task mới luôn bắt đầu ở "Cần làm"; tạo ở cột đang làm thì chuyển ngay sang cột đó (ghi đủ lịch sử như khi kéo thả)
+      if (col.status === 'IN_PROGRESS' && created?.id) {
+        const position = allTasks.filter(t => keyOf(t) === col.key).length;
+        await taskApi.updateTask(created.id, { status: 'IN_PROGRESS', column_id: col.columnId, position });
+      }
+      toast.success(`Đã tạo task ở cột "${col.label}"`);
+      return true;
+    } catch (e) {
+      const msg = e.response?.data?.message || 'Chưa tạo được task';
+      toast.error(created ? `Đã tạo task ở cột "Cần làm" nhưng chưa chuyển được sang "${col.label}": ${msg}` : msg);
+      return !!created;
+    } finally {
+      await qc.invalidateQueries({ queryKey: tasksQueryKey });
+      qc.invalidateQueries({ queryKey: ['my-tasks'] });
+      requestAnimationFrame(() => { const el = listRefs.current[col.key]; if (el) el.scrollTop = el.scrollHeight; });
+    }
+  };
+
   // ─── Quy tắc kéo thả ───
   // Ai được kéo task này
   const canDragTask = (task) => {
@@ -1634,8 +1937,8 @@ export default function WorkspacePage() {
       return;
     }
 
-    // Vị trí trong toàn bộ cột đích (kể cả task đang bị bộ lọc ẩn)
-    const anchor = columns[dest.key].filter(t => t.id !== task.id)[destination.index]; // task đứng ngay sau
+    // Vị trí trong toàn bộ cột đích (kể cả task đang bị bộ lọc ẩn); thả vào cột đang thu gọn thì xếp cuối cột
+    const anchor = collapsed.has(dest.key) ? undefined : columns[dest.key].filter(t => t.id !== task.id)[destination.index]; // task đứng ngay sau
     const fullColumn = allTasks.filter(t => keyOf(t) === dest.key && t.id !== task.id);
     const position = anchor ? fullColumn.findIndex(t => t.id === anchor.id) : fullColumn.length;
 
@@ -2110,27 +2413,49 @@ export default function WorkspacePage() {
         <div className="flex-1 flex items-center justify-center"><LoadingSpinner /></div>
       ) : activeSection === 'board' && viewMode === 'kanban' ? (
         /* ─── Kanban View ─── */
+        <div className="flex-1 relative flex min-h-0 min-w-0">
         <div className="flex-1 overflow-x-auto overflow-y-auto px-5 py-4 min-h-0 min-w-0">
           <DragDropContext onDragStart={onDragStart} onDragEnd={onDragEnd}>
-            {/* Các cột chia đều chiều rộng; hẹp quá thì cuộn ngang */}
-            <div className="flex gap-4 h-full" style={{ minWidth: `${(boardColumns.length + (canManage && customColumns.length < MAX_CUSTOM_COLUMNS ? 1 : 0)) * 14.5}rem` }}>
+            {/* Các cột chia đều chiều rộng (cột thu gọn chỉ còn dải hẹp); hẹp quá thì cuộn ngang */}
+            <div className="flex gap-4 h-full" style={{ minWidth: `${boardColumns.reduce((w, c) => w + (collapsed.has(c.key) ? 3.75 : 14.5), 0)}rem` }}>
               {boardColumns.map(col => {
                 // Khi đang kéo: cột không hợp lệ bị khóa và làm mờ
                 const dropBlocked = !!draggingTask && !canDropTo(draggingTask, col);
+                const dimmed = dropBlocked && keyOf(draggingTask) !== col.key ? 'opacity-40' : '';
+                const isCollapsed = collapsed.has(col.key);
                 return (
                 <Droppable key={col.key} droppableId={col.key} isDropDisabled={dropBlocked}>
-                  {(provided, snapshot) => (
+                  {(provided, snapshot) => isCollapsed ? (
+                    /* Cột thu gọn: dải dọc hẹp (tên cột xoay dọc + số task), bấm để mở; vẫn thả task vào được */
                     <div ref={provided.innerRef} {...provided.droppableProps}
-                      className={`flex flex-col rounded-2xl flex-1 min-w-[13.75rem] min-h-[12.5rem] transition-all
-                        ${snapshot.isDraggingOver ? 'bg-primary-50 ring-2 ring-primary-300' : col.color}
-                        ${dropBlocked && keyOf(draggingTask) !== col.key ? 'opacity-40' : ''}`}>
+                      role="button" tabIndex={0} onClick={() => toggleCollapse(col.key)}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleCollapse(col.key); } }}
+                      title={`Mở rộng cột "${col.label}"`} aria-label={`Mở rộng cột ${col.label} (${columns[col.key].length} task)`}
+                      className={`group flex flex-col items-center gap-2 w-[3.75rem] flex-none rounded-2xl py-3 cursor-pointer transition-all
+                        ${snapshot.isDraggingOver ? 'bg-primary-50 ring-2 ring-primary-300' : `${col.color} hover:brightness-[0.97]`} ${dimmed}`}>
+                      <span className="w-7 h-7 rounded-md text-gray-400 group-hover:text-gray-700 group-hover:bg-white/70 flex items-center justify-center">
+                        <Icon name="unfoldHorizontal" className="w-4 h-4" />
+                      </span>
+                      <span className="bg-white text-gray-600 text-xs px-2 py-0.5 rounded-full font-semibold shadow-sm">{columns[col.key].length}</span>
+                      <span className={`w-2 h-2 rounded-full flex-shrink-0 ${col.dot}`} />
+                      <span className={`text-sm font-bold whitespace-nowrap [writing-mode:vertical-rl] ${col.text}`}>{col.label}</span>
+                      <div className="hidden">{provided.placeholder}</div>
+                    </div>
+                  ) : (
+                    <div ref={provided.innerRef} {...provided.droppableProps}
+                      className={`group/col flex flex-col rounded-2xl flex-1 min-w-[13.75rem] min-h-[12.5rem] transition-all
+                        ${snapshot.isDraggingOver ? 'bg-primary-50 ring-2 ring-primary-300' : col.color} ${dimmed}`}>
 
                       {/* Column header */}
-                      <div className="flex items-center gap-2 px-3 pt-3 pb-2">
+                      <div className="flex items-center gap-1.5 px-3 pt-3 pb-2">
                         <span className={`w-2 h-2 rounded-full flex-shrink-0 ${col.dot}`}></span>
                         <h3 className={`text-sm font-bold flex-1 truncate ${col.text}`} title={col.label}>
                           {col.label}
                         </h3>
+                        <button type="button" onClick={() => toggleCollapse(col.key)} title="Thu gọn cột" aria-label={`Thu gọn cột ${col.label}`}
+                          className="w-6 h-6 rounded-md text-gray-400 hover:text-gray-700 hover:bg-white/70 flex items-center justify-center opacity-0 group-hover/col:opacity-100 focus-visible:opacity-100 transition-opacity">
+                          <Icon name="foldHorizontal" className="w-3.5 h-3.5" />
+                        </button>
                         {col.custom && canManage && (
                           <button type="button" onClick={() => setShowSettings(true)} title="Tùy chỉnh cột" aria-label={`Tùy chỉnh cột ${col.label}`}
                             className="w-6 h-6 rounded-md text-gray-400 hover:text-gray-700 hover:bg-white/70 flex items-center justify-center">
@@ -2143,7 +2468,7 @@ export default function WorkspacePage() {
                       </div>
 
                       {/* Cards */}
-                      <div className="flex-1 overflow-y-auto px-2 pb-2 space-y-2">
+                      <div ref={(el) => { listRefs.current[col.key] = el; }} className="flex-1 overflow-y-auto px-2 pb-2 space-y-2">
                         {columns[col.key].map((task, index) => (
                           <Draggable key={task.id} draggableId={task.id} index={index}
                             isDragDisabled={!canDragTask(task)}>
@@ -2155,34 +2480,41 @@ export default function WorkspacePage() {
                         ))}
                         {provided.placeholder}
 
-                        {!columns[col.key].length && !snapshot.isDraggingOver && col.key !== 'TODO' && (
-                          <p className="text-xs text-gray-400 text-center py-6">Chưa có task</p>
-                        )}
-
-                        {/* Task mới chỉ được tạo ở cột "Cần làm" */}
-                        {col.key === 'TODO' && canManage && (
-                          <button onClick={() => setShowCreateModal(true)}
-                            className="w-full text-left text-xs text-gray-400 hover:text-gray-600 px-2 py-2 rounded-lg hover:bg-white/60 transition-colors">
-                            + Thêm task...
-                          </button>
-                        )}
-                        {col.key === 'TODO' && !canManage && !columns[col.key].length && !snapshot.isDraggingOver && (
+                        {!columns[col.key].length && !snapshot.isDraggingOver && !canQuickCreate(col) && (
                           <p className="text-xs text-gray-400 text-center py-6">Chưa có task</p>
                         )}
                       </div>
+
+                      {/* Cuối cột: nút "+" tạo task nhanh (luôn nằm dưới cùng, không cuộn theo danh sách) */}
+                      {canQuickCreate(col) && (
+                        <div className="px-2 pb-2">
+                          {quickCol === col.key ? (
+                            <QuickCreateCard col={col} members={members} workload={workload}
+                              onCreate={(payload) => quickCreate(col, payload)}
+                              onExpand={(draft) => { setCreateDraft(draft); setQuickCol(null); setShowCreateModal(true); }}
+                              onClose={() => setQuickCol(null)} />
+                          ) : (
+                            <button type="button" onClick={() => setQuickCol(col.key)}
+                              title={`Tạo task ở cột "${col.label}"`} aria-label={`Tạo task ở cột ${col.label}`}
+                              className="w-full h-9 flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-gray-300 text-xs font-medium text-gray-400 hover:text-primary-700 hover:border-primary-300 hover:bg-white/80 transition-colors">
+                              <Icon name="plus" className="w-4 h-4" />Tạo task
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                 </Droppable>
                 );
               })}
-
-              {/* Admin / Lead: thêm cột ngay trên bảng */}
-              {canManage && customColumns.length < MAX_CUSTOM_COLUMNS && (
-                <AddColumnTile busy={addColumnMut.isPending}
-                  onAdd={(name, color) => addColumnMut.mutateAsync({ name, color }).then(() => true, () => false)} />
-              )}
             </div>
           </DragDropContext>
+        </div>
+          {/* Admin / Lead: thêm cột — ẩn sát mép phải, rê chuột tới mới hiện (không hiện khi đang kéo task) */}
+          {canManage && customColumns.length < MAX_CUSTOM_COLUMNS && !draggingTask && (
+            <AddColumnEdge busy={addColumnMut.isPending}
+              onAdd={(name, color) => addColumnMut.mutateAsync({ name, color }).then(() => true, () => false)} />
+          )}
         </div>
       ) : activeSection === 'board' ? (
         /* ─── List View ─── */
@@ -2295,8 +2627,9 @@ export default function WorkspacePage() {
           workspaceId={id}
           members={members}
           workload={workload}
-          onClose={() => setShowCreateModal(false)}
-          onCreated={() => setShowCreateModal(false)}
+          initial={createDraft || undefined}
+          onClose={() => { setShowCreateModal(false); setCreateDraft(null); }}
+          onCreated={() => { setShowCreateModal(false); setCreateDraft(null); }}
         />
       )}
     </div>
