@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const notifCtrl = require('./notificationController');
 const { logActivity } = require('../utils/activityLogger');
-const { getWorkspaceAccess } = require('../utils/workspaceAccess');
+const { getWorkspaceAccess, assertWorkspaceOpen } = require('../utils/workspaceAccess');
 
 // ─── Quy tắc nghiệp vụ của bảng Kanban ──────────────────────────────────────
 const STATUS_LABELS = { TODO: 'Cần làm', IN_PROGRESS: 'Đang làm', REVIEW: 'Chờ duyệt', DONE: 'Hoàn thành', CANCELLED: 'Đã hủy' };
@@ -34,10 +34,18 @@ async function requireView(req, workspaceId) {
   return access;
 }
 
+// Helper: như requireView nhưng dùng cho thao tác thay đổi dữ liệu — Workspace đã đóng (dự án kết thúc) thì chặn
+async function requireViewWritable(req, workspaceId) {
+  const access = await requireView(req, workspaceId);
+  assertWorkspaceOpen(access.workspace);
+  return access;
+}
+
 // Helper: quyền quản lý task (Admin hoặc Lead)
 async function requireManageTasks(req, workspaceId) {
   const access = await getWorkspaceAccess(req, workspaceId);
   if (!access.canManageTasks) throw new AppError('Chỉ Admin hoặc Lead mới có quyền thực hiện thao tác này', 403);
+  assertWorkspaceOpen(access.workspace);
   return access;
 }
 
@@ -445,7 +453,7 @@ exports.updateTask = async (req, res, next) => {
     const task = await Task.findByPk(req.params.id);
     if (!task) throw new AppError('Không tìm thấy task', 404);
 
-    const access = await requireView(req, task.workspace_id);
+    const access = await requireViewWritable(req, task.workspace_id);
     const { member, canManageTasks } = access;
     const { title, description, priority, deadline, labels, status, assignee_ids, position, column_id } = req.body;
 
@@ -682,6 +690,7 @@ exports.reviewTask = async (req, res, next) => {
     // Kiểm tra quyền trước, rồi mới nói đến trạng thái task (người không có quyền không nên biết task đang ở trạng thái nào)
     const access = await getWorkspaceAccess(req, task.workspace_id);
     if (!access.canManageTasks) throw new AppError('Chỉ Admin hoặc Lead mới có quyền duyệt task', 403);
+    assertWorkspaceOpen(access.workspace);
     if (task.status !== 'REVIEW') throw new AppError('Task chưa ở trạng thái chờ duyệt', 400);
     const member = access.member;
 
@@ -739,7 +748,7 @@ exports.reviewTask = async (req, res, next) => {
 // ─── Sub-tasks ──────────────────────────────────────────────────────────────
 // Helper: quyền sửa subtask (người quản lý task hoặc người được giao, khi task chưa gửi duyệt)
 async function requireEditSubTasks(req, task) {
-  const access = await requireView(req, task.workspace_id);
+  const access = await requireViewWritable(req, task.workspace_id);
   if (!EDITABLE_STATUSES.includes(task.status)) {
     throw new AppError(task.status === 'DONE'
       ? 'Task đã được nghiệm thu, không thể cập nhật subtask'
@@ -805,7 +814,7 @@ exports.addComment = async (req, res, next) => {
 
     // Admin (chủ dự án) và Lead bình luận ở mọi task; thành viên chỉ bình luận/phản hồi trong task ĐƯỢC GIAO cho mình.
     // Task của người khác thì chỉ đọc.
-    const { member, canManageTasks } = await requireView(req, task.workspace_id);
+    const { member, canManageTasks } = await requireViewWritable(req, task.workspace_id);
     if (!canManageTasks && !(await isAssignee(task.id, member))) {
       throw new AppError('Bạn chỉ bình luận được trong task được giao cho mình. Bạn vẫn xem được các bình luận.', 403);
     }
@@ -864,7 +873,7 @@ exports.deleteComment = async (req, res, next) => {
     if (!comment) throw new AppError('Không tìm thấy bình luận', 404);
 
     // Chỉ người viết hoặc người quản lý task mới được xóa bình luận
-    const access = await requireView(req, task.workspace_id);
+    const access = await requireViewWritable(req, task.workspace_id);
     const isAuthor = comment.user_id === req.user.id
       || (access.member && comment.workspace_member_id === access.member.id);
     if (!isAuthor && !access.canManageTasks) throw new AppError('Bạn chỉ được xóa bình luận của mình', 403);
@@ -880,7 +889,7 @@ exports.submitTask = async (req, res, next) => {
   try {
     const task = await Task.findByPk(req.params.id);
     if (!task) throw new AppError('Không tìm thấy task', 404);
-    const access = await requireView(req, task.workspace_id);
+    const access = await requireViewWritable(req, task.workspace_id);
     if (!access.canManageTasks && !(await isAssignee(task.id, access.member))) {
       throw new AppError('Bạn không được phân công task này', 403);
     }
@@ -962,7 +971,7 @@ const MAX_ATTACHMENTS_PER_TASK = 30;
 async function loadTaskForAttachment(req) {
   const task = await Task.findByPk(req.params.id);
   if (!task) throw new AppError('Không tìm thấy task', 404);
-  const access = await requireView(req, task.workspace_id);
+  const access = await requireViewWritable(req, task.workspace_id);
   const assigned = await isAssignee(task.id, access.member);
   return { task, access, assigned };
 }

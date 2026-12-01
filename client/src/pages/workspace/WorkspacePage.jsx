@@ -1767,6 +1767,9 @@ export default function WorkspacePage() {
   const allTasks = tasksData?.data?.data || [];
   const myMember = members.find(m => m.CandidateProfile?.user_id === user?.id);
   const canManage = isAdmin() || myMember?.role === 'LEAD'; // Admin (chủ) hoặc Lead
+  // Dự án đã nghiệm thu / đã hủy: Workspace đóng, chỉ còn để xem lại (server cũng chặn mọi thay đổi)
+  const isClosed = workspace?.status === 'CLOSED';
+  const canEdit = canManage && !isClosed; // tạo / sửa / kéo thả task, tùy chỉnh cột
   const isMine = (task) => !!myMember && task.Assignees?.some(a => a.id === myMember.id);
   // Số task đang thực hiện (chưa nghiệm thu, chưa hủy) của từng thành viên — giúp Lead/Admin chia việc đều
   const workload = {};
@@ -1795,7 +1798,7 @@ export default function WorkspacePage() {
   const wsStats = statsData?.data?.data;
 
   // Quyền đổi vai trò / xóa thành viên (khớp với kiểm tra ở backend)
-  const canManageMembers = isAdmin(); // chỉ Admin thêm/xóa thành viên, cử/gỡ Lead
+  const canManageMembers = isAdmin() && !isClosed; // chỉ Admin thêm/xóa thành viên, cử/gỡ Lead
   const [showAddMember, setShowAddMember] = useState(false);
 
   const updateRoleMut = useMutation({
@@ -1864,7 +1867,7 @@ export default function WorkspacePage() {
 
   // ─── Tạo task nhanh trong cột ───
   // Chỉ Admin / Lead tạo task; tạo được ở "Cần làm", "Đang làm" và cột tùy chỉnh (không tạo thẳng vào Chờ duyệt / Hoàn thành)
-  const canQuickCreate = (col) => canManage && ['TODO', 'IN_PROGRESS'].includes(col.status);
+  const canQuickCreate = (col) => canEdit && ['TODO', 'IN_PROGRESS'].includes(col.status);
   const quickCreate = async (col, payload) => {
     let created = null;
     try {
@@ -1890,7 +1893,7 @@ export default function WorkspacePage() {
   // ─── Quy tắc kéo thả ───
   // Ai được kéo task này
   const canDragTask = (task) => {
-    if (task.status === 'DONE') return false;               // đã nghiệm thu → khóa
+    if (task.status === 'DONE' || isClosed) return false;   // đã nghiệm thu / dự án đã kết thúc → khóa
     if (canManage) return true;
     if (task.status === 'REVIEW') return false;             // đang chờ Quản lý duyệt
     return !!myMember && task.Assignees?.some(a => a.id === myMember.id);
@@ -2100,7 +2103,13 @@ export default function WorkspacePage() {
               </div>
             )}
 
-            {canManage && activeSection === 'board' && (
+            {isClosed && (
+              <span className="h-9 px-3 rounded-lg border border-gray-200 bg-gray-50 text-xs font-medium text-gray-600 inline-flex items-center gap-1.5"
+                title="Dự án đã kết thúc nên Workspace chỉ còn để xem lại">
+                <Icon name="lock" className="w-3.5 h-3.5" />Chỉ xem · Dự án đã kết thúc
+              </span>
+            )}
+            {canEdit && activeSection === 'board' && (
               <>
                 <button type="button" onClick={() => setShowSettings(true)} title="Tùy chỉnh bảng: thêm cột, đổi tên Workspace" aria-label="Tùy chỉnh bảng"
                   className="h-9 w-9 rounded-lg border border-gray-200 bg-white text-gray-600 hover:border-primary-300 hover:text-primary-700 flex items-center justify-center transition-colors">
@@ -2278,7 +2287,7 @@ export default function WorkspacePage() {
             <div className="bg-white rounded-2xl border shadow-sm overflow-hidden">
               <div className="flex items-center justify-between px-5 py-4 border-b bg-gray-50">
                 <h3 className="font-bold text-gray-800">Quản lý thành viên ({members.length})</h3>
-                {isAdmin() && (
+                {canManageMembers && (
                   <button onClick={() => setShowAddMember(v => !v)} className="btn-primary text-xs py-1.5 px-3">
                     {showAddMember ? 'Đóng' : '+ Thêm thành viên'}
                   </button>
@@ -2286,7 +2295,7 @@ export default function WorkspacePage() {
               </div>
 
               {/* Thêm ứng viên trúng tuyển vào workspace (Admin) */}
-              {isAdmin() && showAddMember && (
+              {canManageMembers && showAddMember && (
                 <div className="px-5 py-4 border-b bg-primary-50/40">
                   <p className="text-xs font-semibold text-gray-500 uppercase mb-2">Ứng viên đã trúng tuyển chưa có trong Workspace</p>
                   {eligibleLoading ? (
@@ -2456,7 +2465,7 @@ export default function WorkspacePage() {
                           className="w-6 h-6 rounded-md text-gray-400 hover:text-gray-700 hover:bg-white/70 flex items-center justify-center opacity-0 group-hover/col:opacity-100 focus-visible:opacity-100 transition-opacity">
                           <Icon name="foldHorizontal" className="w-3.5 h-3.5" />
                         </button>
-                        {col.custom && canManage && (
+                        {col.custom && canEdit && (
                           <button type="button" onClick={() => setShowSettings(true)} title="Tùy chỉnh cột" aria-label={`Tùy chỉnh cột ${col.label}`}
                             className="w-6 h-6 rounded-md text-gray-400 hover:text-gray-700 hover:bg-white/70 flex items-center justify-center">
                             <Icon name="cog" className="w-3.5 h-3.5" />
@@ -2511,7 +2520,7 @@ export default function WorkspacePage() {
           </DragDropContext>
         </div>
           {/* Admin / Lead: thêm cột — ẩn sát mép phải, rê chuột tới mới hiện (không hiện khi đang kéo task) */}
-          {canManage && customColumns.length < MAX_CUSTOM_COLUMNS && !draggingTask && (
+          {canEdit && customColumns.length < MAX_CUSTOM_COLUMNS && !draggingTask && (
             <AddColumnEdge busy={addColumnMut.isPending}
               onAdd={(name, color) => addColumnMut.mutateAsync({ name, color }).then(() => true, () => false)} />
           )}
@@ -2533,7 +2542,7 @@ export default function WorkspacePage() {
                 <div className="py-16 text-center text-gray-400">
                   <IconBadge name="inbox" size="lg" className="mx-auto mb-3" />
                   <p className="font-medium">Không có task nào</p>
-                  {canManage && <button onClick={() => setShowCreateModal(true)} className="btn-primary mt-3 text-sm">Tạo task đầu tiên</button>}
+                  {canEdit && <button onClick={() => setShowCreateModal(true)} className="btn-primary mt-3 text-sm">Tạo task đầu tiên</button>}
                 </div>
               ) : [...filteredTasks]
                 // Sắp theo thứ tự cột Kanban (giữ nguyên thứ tự trong từng cột)
@@ -2592,7 +2601,7 @@ export default function WorkspacePage() {
       ) : null}
 
       {/* Tùy chỉnh bảng (Admin / Lead) */}
-      {showSettings && canManage && (
+      {showSettings && canEdit && (
         <BoardSettingsModal workspace={workspace} columns={customColumns} taskCounts={taskCounts} onClose={() => setShowSettings(false)} />
       )}
 
@@ -2603,7 +2612,7 @@ export default function WorkspacePage() {
           taskId={selectedTaskId}
           members={members}
           workload={workload}
-          canManage={canManage}
+          canManage={canEdit}
           workspaceId={id}
           workspaceName={workspace?.name}
           initialReview={reviewIntent}

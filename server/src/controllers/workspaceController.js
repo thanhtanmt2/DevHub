@@ -2,7 +2,7 @@ const { sequelize, Project, Workspace, WorkspaceMember, WorkspaceColumn, User, C
 const { Op } = require('sequelize');
 const AppError = require('../utils/AppError');
 const { logActivity } = require('../utils/activityLogger');
-const { getWorkspaceAccess } = require('../utils/workspaceAccess');
+const { getWorkspaceAccess, assertWorkspaceOpen } = require('../utils/workspaceAccess');
 const { createNotification } = require('./notificationController');
 
 // Ngày (YYYY-MM-DD) theo giờ máy chủ, dùng để so sánh với các cột DATEONLY
@@ -318,6 +318,18 @@ exports.updateProject = async (req, res, next) => {
       }
     }
 
+    // Dự án kết thúc (nghiệm thu / hủy): đóng Workspace để chỉ còn xem lại, thành viên chuyển sang "đã hoàn thành"
+    // (ứng viên thấy dự án ở mục "Đã kết thúc"). Mở lại dự án thì Workspace và thành viên hoạt động lại.
+    const ENDED = ['COMPLETED', 'CANCELLED'];
+    if (workspace && data.status && ENDED.includes(data.status) !== ENDED.includes(oldStatus)) {
+      const ending = ENDED.includes(data.status);
+      await workspace.update({ status: ending ? 'CLOSED' : 'ACTIVE' });
+      await WorkspaceMember.update(
+        { status: ending ? 'COMPLETED' : 'ACTIVE' },
+        { where: { workspace_id: workspace.id, status: ending ? 'ACTIVE' : 'COMPLETED' } },
+      );
+    }
+
     res.json({ success: true, data: project, auto_created_payments: autoCreatedPayments, workspace_id: workspace?.id || null });
   } catch (error) { next(error); }
 };
@@ -424,6 +436,7 @@ exports.addWorkspaceMember = async (req, res, next) => {
     if (role && !ASSIGNABLE_ROLES.includes(role)) throw new AppError('Vai trò không hợp lệ (chỉ có Lead hoặc Thành viên)', 400);
     const workspace = await Workspace.findByPk(req.params.id);
     if (!workspace) throw new AppError('Không tìm thấy Workspace', 404);
+    assertWorkspaceOpen(workspace);
 
     // Chỉ cho phép thêm ứng viên đã trúng tuyển vào dự án này
     const accepted = await getAcceptedApplications(workspace.project_id, candidate_profile_id);
@@ -525,6 +538,7 @@ exports.removeWorkspaceMember = async (req, res, next) => {
   try {
     const access = await getWorkspaceAccess(req, req.params.workspaceId);
     if (!access.canManageMembers) throw new AppError('Chỉ Admin mới có quyền xóa thành viên khỏi Workspace', 403);
+    assertWorkspaceOpen(access.workspace);
 
     const member = await WorkspaceMember.findOne({
       where: { id: req.params.memberId, workspace_id: req.params.workspaceId, status: 'ACTIVE' },
@@ -596,6 +610,7 @@ exports.updateMemberRole = async (req, res, next) => {
 
     const access = await getWorkspaceAccess(req, req.params.workspaceId);
     if (!access.canManageMembers) throw new AppError('Chỉ Admin mới có quyền cử hoặc gỡ Lead', 403);
+    assertWorkspaceOpen(access.workspace);
 
     const member = await WorkspaceMember.findOne({
       where: { id: req.params.memberId, workspace_id: req.params.workspaceId, status: 'ACTIVE' },

@@ -1,7 +1,7 @@
 const { Op } = require('sequelize');
 const { sequelize, Workspace, WorkspaceColumn, Task } = require('../models');
 const AppError = require('../utils/AppError');
-const { getWorkspaceAccess } = require('../utils/workspaceAccess');
+const { getWorkspaceAccess, assertWorkspaceOpen } = require('../utils/workspaceAccess');
 
 // Tùy chỉnh bảng Kanban của Workspace: thêm / đổi tên / đổi màu / sắp xếp / xóa cột, và đổi tên Workspace.
 // Chỉ Admin hoặc Lead. Cột tùy chỉnh luôn thuộc luồng "Đang làm" nên nộp sản phẩm, nghiệm thu và thanh toán không bị ảnh hưởng.
@@ -14,6 +14,7 @@ const isUuid = (v) => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v);
 async function requireManage(req) {
   const access = await getWorkspaceAccess(req, req.params.id);
   if (!access.canManageTasks) throw new AppError('Chỉ Admin hoặc Lead mới được tùy chỉnh Workspace', 403);
+  assertWorkspaceOpen(access.workspace);
   return access;
 }
 

@@ -496,9 +496,13 @@ exports.adminUpdateProjectApplicationStatus = async (req, res, next) => {
     }
 
     const application = await ProjectApplication.findByPk(req.params.id, {
-      include: [{ model: ProjectJob, include: [{ model: Project, attributes: ['id', 'name'] }] }],
+      include: [{ model: ProjectJob, include: [{ model: Project, attributes: ['id', 'name', 'status'] }] }],
     });
     if (!application) throw new AppError('Không tìm thấy hồ sơ ứng tuyển', 404);
+    // Dự án đã kết thúc thì Workspace đã đóng: không nhận thêm ứng viên vào nữa
+    if (status === 'ACCEPTED' && ['COMPLETED', 'CANCELLED'].includes(application.ProjectJob?.Project?.status)) {
+      throw new AppError('Dự án này đã kết thúc nên không thể nhận thêm ứng viên', 400);
+    }
 
     // Hồ sơ đã trúng tuyển (đã vào Workspace) thì khóa trạng thái
     if (application.status === 'ACCEPTED') {
@@ -1085,11 +1089,15 @@ exports.submitInterviewerEvaluation = async (req, res, next) => {
 
     const application = await ProjectApplication.findByPk(appId, {
       include: [
-        { model: ProjectJob, include: [{ model: Project, attributes: ['id', 'name'] }] },
+        { model: ProjectJob, include: [{ model: Project, attributes: ['id', 'name', 'status'] }] },
         { model: CandidateProfile, include: [{ model: User, attributes: ['id', 'full_name', 'email'] }] },
       ],
     });
     if (!application) throw new AppError('Không tìm thấy hồ sơ ứng tuyển', 404);
+    // Dự án đã nghiệm thu / đã hủy thì không chấm phỏng vấn nữa (chấm Đạt sẽ tự thêm ứng viên vào Workspace đã đóng)
+    if (['COMPLETED', 'CANCELLED'].includes(application.ProjectJob?.Project?.status)) {
+      throw new AppError('Dự án này đã kết thúc nên không thể chấm kết quả phỏng vấn nữa', 400);
+    }
 
     const belongsToThisInterviewer =
       application.interviewer_id === interviewer.id ||

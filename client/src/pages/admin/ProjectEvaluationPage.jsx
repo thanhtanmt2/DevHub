@@ -141,8 +141,8 @@ function ScoreCard({ m, row, onChange }) {
   const pct = m.tasks.total > 0 ? Math.round((m.tasks.done / m.tasks.total) * 100) : 0;
   return (
     <li className={`card !p-5 ${changed ? 'border-amber-200' : ''}`}>
-      <div className="grid gap-5 md:grid-cols-[15rem_minmax(0,1fr)]">
-        <div>
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-[15rem_minmax(0,1fr)]">
+        <div className="min-w-0">
           <div className="flex items-center gap-3">
             <Avatar name={m.user.full_name} src={m.avatar_url} size="lg" />
             <div className="min-w-0">

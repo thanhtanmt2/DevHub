@@ -32,6 +32,10 @@ function getScoreGrade(avg) {
   return { label: 'Chưa đạt', cls: 'bg-rose-50 text-rose-700 border-rose-200' };
 }
 
+// Ca còn chờ người phỏng vấn chấm: chưa có kết luận và Admin cũng chưa nhận / loại hồ sơ
+// (hồ sơ đã có quyết định thì không tính là "chờ chấm" nữa)
+const awaitingScore = (app) => !app.interview_result && !['ACCEPTED', 'REJECTED'].includes(app.status);
+
 export default function InterviewerPortalPage() {
   const { token } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -121,7 +125,7 @@ export default function InterviewerPortalPage() {
   const filteredApps = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return applications.filter((app) => {
-      if (filterTab === 'PENDING_EVAL' && app.interview_result) return false;
+      if (filterTab === 'PENDING_EVAL' && !awaitingScore(app)) return false;
       if (filterTab === 'EVALUATED' && !app.interview_result) return false;
       if (q) {
         const candName = app.CandidateProfile?.User?.full_name?.toLowerCase() || '';
@@ -139,7 +143,7 @@ export default function InterviewerPortalPage() {
   const stats = useMemo(() => {
     const total = applications.length;
     const evaluated = applications.filter((a) => !!a.interview_result).length;
-    const pending = total - evaluated;
+    const pending = applications.filter(awaitingScore).length;
     const passCount = applications.filter((a) => a.interview_result === 'PASS').length;
     return { total, evaluated, pending, passCount };
   }, [applications]);
@@ -333,9 +337,13 @@ export default function InterviewerPortalPage() {
                               {app.interview_score ? `${Number(app.interview_score).toFixed(1)}đ · ` : ''}
                               {evalMeta.shortLabel}
                             </span>
-                          ) : (
+                          ) : awaitingScore(app) ? (
                             <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 flex-shrink-0">
                               Chưa chấm
+                            </span>
+                          ) : (
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 flex-shrink-0">
+                              {app.status === 'ACCEPTED' ? 'Đã nhận vào dự án' : 'Đã loại'}
                             </span>
                           )}
                         </div>

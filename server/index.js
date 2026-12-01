@@ -45,6 +45,18 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
+// Chuẩn hoá tham số phân trang: page/limit không phải số hoặc nhỏ hơn 1 thì bỏ đi để dùng giá trị mặc định
+// (trước đây ?limit=abc làm câu SQL lỗi 500); limit tối đa 100
+app.use('/api', (req, res, next) => {
+  for (const key of ['page', 'limit']) {
+    if (req.query[key] === undefined) continue;
+    const n = parseInt(req.query[key], 10);
+    if (!Number.isFinite(n) || n < 1) delete req.query[key];
+    else req.query[key] = String(key === 'limit' ? Math.min(n, 100) : n);
+  }
+  next();
+});
+
 // Health check
 app.get('/api/health', (req, res) => {
   res.json({ success: true, message: 'DevHub API is running', timestamp: new Date().toISOString() });
