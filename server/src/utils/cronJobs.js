@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { Op } = require('sequelize');
 const {
-  Company, CandidateProfile, CandidateCv, Application, ProjectApplication, TaskSubmission, TaskAttachment, User, RefreshToken, JobPost, ProjectJob
+  Company, CandidateProfile, CandidateCv, Application, ProjectApplication, TaskSubmission, TaskAttachment, User, RefreshToken, JobPost, ProjectJob, Payment
 } = require('../models');
 
 // File mới upload được giữ 1 giờ (người dùng up file mà chưa kịp bấm Lưu form thì không bị xóa nhầm)
@@ -50,11 +50,12 @@ const cleanupFolder = (folder, used) => {
 // Hàm xử lý dọn rác
 const cleanupOrphanFiles = async () => {
   try {
-    // 1. Ảnh: logo doanh nghiệp, ảnh đại diện ứng viên
+    // 1. Ảnh: logo doanh nghiệp, ảnh đại diện ứng viên, ảnh minh chứng thanh toán
     const usedImages = await collectUsedFiles('images', [
       { model: Company, field: 'logo_url' },
       { model: CandidateProfile, field: 'avatar_url' },
       { model: User, field: 'avatar_url' },
+      { model: Payment, field: 'proof_image_url' },
     ]);
     cleanupFolder('images', usedImages);
 

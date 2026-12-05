@@ -25,6 +25,7 @@ export const adminApi = {
   updatePayment: (id, data) => api.put(`/admin/payments/${id}`, data),
   deletePayment: (id) => api.delete(`/admin/payments/${id}`),
   processPayment: (id, data) => api.put(`/admin/payments/${id}/process`, data),
+  updatePaymentProof: (id, proof_image_url) => api.put(`/admin/payments/${id}/proof`, { proof_image_url }),
   
   // Evaluation
   evaluateCandidate: (workspaceId, memberId, data) => api.post(`/admin/workspaces/${workspaceId}/members/${memberId}/evaluate`, data),

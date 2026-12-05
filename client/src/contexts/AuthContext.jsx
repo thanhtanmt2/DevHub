@@ -1,11 +1,13 @@
 // file này quản lý trạng thái đăng nhập và thông tin người dùng
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { authApi } from '@/api/authApi';
 
 const AuthContext = createContext(null);
 // AuthProvider là một component React nhận children props và cung cấp AuthContext cho các component con
 export const AuthProvider = ({ children }) => {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState(null); // lưu thông tin user đang đăng nhập
   const [loading, setLoading] = useState(true); // trạng thái loading khi tải user
   const [searchParams, setSearchParams] = useSearchParams(); // tham số URL 
@@ -25,10 +27,11 @@ export const AuthProvider = ({ children }) => {
     } catch {
       localStorage.removeItem('accessToken');
       setUser(null);
+      queryClient.clear();
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [queryClient]);
 
   // tự động kích hoạt hàm loadUser mỗi khi app khởi động hoặc load lại 
   useEffect(() => { loadUser(); }, [loadUser]);
@@ -68,6 +71,7 @@ export const AuthProvider = ({ children }) => {
     const { data } = await authApi.login(credentials);
     // Tài khoản bật xác minh 2 bước: chưa đăng nhập, trả về challenge để nhập mã gửi qua email
     if (data.data.requires_2fa) return { requires2fa: true, challenge: data.data.challenge, email: data.data.email };
+    queryClient.clear();
     localStorage.setItem('accessToken', data.data.accessToken);
     setUser(data.data.user);
     return data.data.user;
@@ -76,6 +80,7 @@ export const AuthProvider = ({ children }) => {
   // Bước 2 của đăng nhập có xác minh 2 bước
   const loginWithTwoFactor = async (challenge, code) => {
     const { data } = await authApi.loginTwoFactor(challenge, code);
+    queryClient.clear();
     localStorage.setItem('accessToken', data.data.accessToken);
     setUser(data.data.user);
     return data.data.user;
@@ -83,6 +88,7 @@ export const AuthProvider = ({ children }) => {
 
   const googleLogin = async (token) => {
     const { data } = await authApi.googleLogin(token);
+    queryClient.clear();
     localStorage.setItem('accessToken', data.data.accessToken);
     setUser(data.data.user);
     return data.data.user;
@@ -92,6 +98,7 @@ export const AuthProvider = ({ children }) => {
     try { await authApi.logout(); } catch { }
     localStorage.removeItem('accessToken');
     setUser(null);
+    queryClient.clear();
   };
 
   // Cập nhật một phần thông tin user đang đăng nhập (ví dụ vừa đổi ảnh đại diện)

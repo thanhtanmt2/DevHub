@@ -11,10 +11,28 @@ const {
   PaymentInformation,
   Notification,
 } = require('../models');
+const fs = require('fs');
+const path = require('path');
 const { Op } = require('sequelize');
 const AppError = require('../utils/AppError');
 const { logActivity } = require('../utils/activityLogger');
 const { createNotification } = require('./notificationController');
+
+const UPLOAD_IMAGES_DIR = path.join(__dirname, '../../uploads/images');
+
+function cleanProofImageUrl(url) {
+  if (url === undefined || url === null || String(url).trim() === '') return null;
+  const clean = String(url).trim();
+  if (!/^\/uploads\/images\/[A-Za-z0-9_.-]+$/.test(clean)) {
+    throw new AppError('Đường dẫn ảnh minh chứng không hợp lệ', 400);
+  }
+  const filename = clean.split('/').pop();
+  const fullPath = path.join(UPLOAD_IMAGES_DIR, filename);
+  if (!fs.existsSync(fullPath)) {
+    throw new AppError('Không tìm thấy tệp ảnh minh chứng trên máy chủ', 400);
+  }
+  return clean;
+}
 
 // Helper: gắn đầy đủ PaymentInformation theo candidate_profile_id
 async function attachBankInfoToMembers(items, extractMember) {
@@ -77,7 +95,7 @@ exports.getPayableMembers = async (req, res, next) => {
         },
         {
           model: Payment,
-          attributes: ['id', 'amount', 'status', 'payment_method', 'transaction_code', 'paid_at', 'created_at'],
+          attributes: ['id', 'amount', 'status', 'payment_method', 'transaction_code', 'proof_image_url', 'paid_at', 'created_at'],
         },
       ],
       order: [['joined_at', 'DESC']],
@@ -409,32 +427,37 @@ exports.deletePayment = async (req, res, next) => {
   }
 };
 
-// PUT /api/admin/payments/:id/process { status: 'PAID' | 'PENDING', amount?, transaction_code? }
+// PUT /api/admin/payments/:id/process { status: 'PAID' | 'PENDING', amount?, transaction_code?, proof_image_url? }
 // Chỉ hai trạng thái: chưa thanh toán (PENDING) và đã thanh toán (PAID). Admin tự chuyển khoản (quét QR), rồi đánh dấu đã thanh toán;
-// có thể sửa số tiền ngay lúc đó. PENDING dùng để hoàn tác khi đánh dấu nhầm. Không bắt buộc mã giao dịch.
+// có thể sửa số tiền ngay lúc đó. PENDING dùng để hoàn tác khi đánh dấu nhầm. Không bắt buộc mã giao dịch hoặc ảnh minh chứng.
+async function findPaymentWithMember(id) {
+  const payment = await Payment.findByPk(id, {
+    include: [
+      {
+        model: WorkspaceMember,
+        include: [
+          { model: CandidateProfile, include: [{ model: User, attributes: ['id', 'full_name'] }] },
+          {
+            model: Workspace,
+            attributes: ['id', 'name'],
+            include: [{ model: InternalProject, attributes: ['id', 'name'] }],
+          },
+        ],
+      },
+    ],
+  });
+  if (!payment) throw new AppError('Không tìm thấy khoản thanh toán', 404);
+  return payment;
+}
+
 exports.processPayment = async (req, res, next) => {
   try {
-    const { status, amount, transaction_code } = req.body;
+    const { status, amount, transaction_code, proof_image_url } = req.body;
     if (!['PAID', 'PENDING'].includes(status)) {
       throw new AppError('Trạng thái thanh toán không hợp lệ', 400);
     }
 
-    const payment = await Payment.findByPk(req.params.id, {
-      include: [
-        {
-          model: WorkspaceMember,
-          include: [
-            { model: CandidateProfile, include: [{ model: User, attributes: ['id', 'full_name'] }] },
-            {
-              model: Workspace,
-              attributes: ['id', 'name'],
-              include: [{ model: InternalProject, attributes: ['id', 'name'] }],
-            },
-          ],
-        },
-      ],
-    });
-    if (!payment) throw new AppError('Không tìm thấy khoản thanh toán', 404);
+    const payment = await findPaymentWithMember(req.params.id);
 
     if (payment.status === status) {
       throw new AppError(status === 'PAID' ? 'Khoản này đã được đánh dấu là đã thanh toán' : 'Khoản này đang ở trạng thái chưa thanh toán', 400);
@@ -451,15 +474,17 @@ exports.processPayment = async (req, res, next) => {
       updateData.paid_at = new Date();
       updateData.payment_method = payment.payment_method || 'BANK_TRANSFER';
       if (transaction_code !== undefined) updateData.transaction_code = String(transaction_code).trim() || null;
+      if (proof_image_url !== undefined) updateData.proof_image_url = cleanProofImageUrl(proof_image_url);
     } else {
       updateData.paid_at = null;
       updateData.transaction_code = null;
+      updateData.proof_image_url = null;
     }
 
     await payment.update(updateData);
 
     const u = payment.WorkspaceMember?.CandidateProfile?.User;
-    const projectName = payment.WorkspaceMember?.Workspace?.Project?.name || payment.WorkspaceMember?.Workspace?.name || '';
+    const projectName = payment.WorkspaceMember?.Workspace?.InternalProject?.name || payment.WorkspaceMember?.Workspace?.Project?.name || payment.WorkspaceMember?.Workspace?.name || '';
     const money = `${Number(payment.amount).toLocaleString('vi-VN')}đ`;
     if (u) {
       await logActivity(req, {
@@ -471,18 +496,49 @@ exports.processPayment = async (req, res, next) => {
         description: status === 'PAID'
           ? `Đánh dấu đã thanh toán ${money} cho ${u.full_name}${projectName ? ` (${projectName})` : ''}`
           : `Hoàn tác thanh toán ${money} của ${u.full_name}${projectName ? ` (${projectName})` : ''}`,
-        metadata: { workspace_member_id: payment.workspace_member_id },
+        metadata: { workspace_member_id: payment.workspace_member_id, proof_image_url: payment.proof_image_url || null },
       });
       if (status === 'PAID') {
+        const hasProof = Boolean(payment.proof_image_url);
         await createNotification({
           user_id: u.id,
           type: 'PAYMENT_UPDATE',
           title: 'Bạn đã được thanh toán thù lao',
-          message: `Khoản thù lao ${money} của bạn${projectName ? ` (${projectName})` : ''} đã được chuyển khoản.`,
+          message: `Khoản thù lao ${money} của bạn${projectName ? ` (${projectName})` : ''} đã được chuyển khoản.${hasProof ? ' Bạn có thể xem ảnh biên lai chuyển khoản trong mục Lịch sử nhận thù lao.' : ''}`,
           link: '/candidate/profile?tab=payment',
-          metadata: { payment_id: payment.id, status },
+          metadata: { payment_id: payment.id, status, proof_image_url: payment.proof_image_url || null },
         });
       }
+    }
+
+    res.json({ success: true, data: payment });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// PUT /api/admin/payments/:id/proof { proof_image_url }
+exports.updatePaymentProof = async (req, res, next) => {
+  try {
+    const payment = await findPaymentWithMember(req.params.id);
+    const cleanUrl = cleanProofImageUrl(req.body?.proof_image_url);
+    await payment.update({ proof_image_url: cleanUrl });
+
+    const u = payment.WorkspaceMember?.CandidateProfile?.User;
+    const projectName = payment.WorkspaceMember?.Workspace?.InternalProject?.name || payment.WorkspaceMember?.Workspace?.Project?.name || payment.WorkspaceMember?.Workspace?.name || '';
+    const money = `${Number(payment.amount).toLocaleString('vi-VN')}đ`;
+    if (u) {
+      await logActivity(req, {
+        action: 'PAYMENT_PROCESSED',
+        entity_type: 'payment',
+        entity_id: payment.id,
+        entity_name: `Thanh toán ${money} cho ${u.full_name}`,
+        new_value: cleanUrl || 'REMOVED_PROOF',
+        description: cleanUrl
+          ? `Cập nhật ảnh minh chứng thanh toán ${money} cho ${u.full_name}${projectName ? ` (${projectName})` : ''}`
+          : `Gỡ ảnh minh chứng thanh toán ${money} của ${u.full_name}${projectName ? ` (${projectName})` : ''}`,
+        metadata: { workspace_member_id: payment.workspace_member_id, proof_image_url: cleanUrl },
+      });
     }
 
     res.json({ success: true, data: payment });

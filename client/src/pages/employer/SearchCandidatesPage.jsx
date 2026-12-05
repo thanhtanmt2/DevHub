@@ -174,6 +174,8 @@ export default function SearchCandidatesPage() {
       return isAdminView ? adminApi.searchCandidates(cleanParams) : companyApi.searchCandidates(cleanParams);
     },
     keepPreviousData: true,
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
   const { data: skillsRes } = useQuery({

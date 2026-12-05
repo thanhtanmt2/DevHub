@@ -17,6 +17,7 @@ import useEscapeKey from '@/hooks/useEscapeKey';
 import { stripEmoji } from '@/utils/stripEmoji';
 import WorkspaceForum from '@/components/forum/WorkspaceForum';
 import BoardSettingsModal from './BoardSettingsModal';
+import AiTaskModal from './AiTaskModal';
 import { COLUMN_COLORS, COLUMN_COLOR_KEYS, MAX_CUSTOM_COLUMNS, buildBoardColumns } from './boardColumns';
 
 // ─── Thu phóng khung làm việc ────────────────────────────────────
@@ -1257,7 +1258,7 @@ function TaskDetailDrawer({ taskId, members, canManage, onClose, workspaceId, wo
 }
 
 // ─── Create Task Modal ────────────────────────────────────────────────────────
-function CreateTaskModal({ workspaceId, members, workload = {}, initial, onClose, onCreated }) {
+function CreateTaskModal({ workspaceId, members, workload = {}, initial, onSwitchToAi, onClose, onCreated }) {
   useEscapeKey(onClose);
   const [form, setForm] = useState({
     title: '', description: '', priority: 'MEDIUM', deadline: '',
@@ -1293,6 +1294,30 @@ function CreateTaskModal({ workspaceId, members, workload = {}, initial, onClose
         </div>
 
         <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
+          {onSwitchToAi && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-primary-50/70 border border-primary-100 text-xs">
+              <span className="font-medium text-primary-900 flex items-center gap-1.5">
+                <Icon name="sparkles" className="w-4 h-4 text-primary-600" />
+                Tạo nhanh nhiều task bằng Gemini AI:
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onSwitchToAi('document', form.title)}
+                  className="px-2.5 py-1 rounded-lg bg-white border border-primary-200 text-primary-700 font-semibold hover:bg-primary-100/70 transition-colors"
+                >
+                  Đọc từ tài liệu
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSwitchToAi('suggest', form.title)}
+                  className="px-2.5 py-1 rounded-lg bg-primary-600 text-white font-semibold hover:bg-primary-700 transition-colors"
+                >
+                  AI gợi ý task
+                </button>
+              </div>
+            </div>
+          )}
           <div>
             <label className="block text-xs font-semibold text-gray-500 uppercase mb-1">Tiêu đề *</label>
             <input className="input-field" placeholder="VD: Thiết kế màn hình Login" maxLength={255}
@@ -1699,6 +1724,7 @@ export default function WorkspacePage() {
   const [viewMode, setViewMode] = useState('kanban'); // 'kanban' | 'list'
   const [activeSection, setActiveSection] = useState('board'); // 'board' | 'stats' | 'forum' | 'members' | 'logs'
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [aiModal, setAiModal] = useState(null); // { mode: 'document' | 'suggest', prompt?: string }
   const [createDraft, setCreateDraft] = useState(null); // nội dung chuyển từ ô tạo nhanh sang form đầy đủ
   const [quickCol, setQuickCol] = useState(null); // cột đang mở ô tạo task nhanh
   const listRefs = useRef({}); // vùng cuộn thẻ của từng cột (để cuộn tới task vừa tạo)
@@ -2114,6 +2140,16 @@ export default function WorkspacePage() {
                 <button type="button" onClick={() => setShowSettings(true)} title="Tùy chỉnh bảng: thêm cột, đổi tên Workspace" aria-label="Tùy chỉnh bảng"
                   className="h-9 w-9 rounded-lg border border-gray-200 bg-white text-gray-600 hover:border-primary-300 hover:text-primary-700 flex items-center justify-center transition-colors">
                   <Icon name="cog" className="w-[1.125rem] h-[1.125rem]" />
+                </button>
+                <button type="button" onClick={() => setAiModal({ mode: 'document' })}
+                  title="Tải lên tài liệu đặc tả (PDF, Word, Text, Ảnh...) để Gemini trích xuất danh sách task"
+                  className="h-9 px-3 rounded-lg border border-primary-200 bg-primary-50/70 text-primary-700 hover:bg-primary-100 text-sm font-medium inline-flex items-center gap-1.5 transition-colors">
+                  <Icon name="document" className="w-4 h-4" />Đọc từ tài liệu
+                </button>
+                <button type="button" onClick={() => setAiModal({ mode: 'suggest' })}
+                  title="Gemini gợi ý các task tiếp theo phù hợp với dự án và thành viên"
+                  className="h-9 px-3 rounded-lg border border-primary-200 bg-primary-50/70 text-primary-700 hover:bg-primary-100 text-sm font-medium inline-flex items-center gap-1.5 transition-colors">
+                  <Icon name="sparkles" className="w-4 h-4" />AI Gợi ý
                 </button>
                 <button onClick={() => setShowCreateModal(true)} className="btn-primary text-sm py-1.5 px-3">
                   <Icon name="plus" className="w-4 h-4" />Tạo Task
@@ -2637,8 +2673,30 @@ export default function WorkspacePage() {
           members={members}
           workload={workload}
           initial={createDraft || undefined}
+          onSwitchToAi={(mode, draftPrompt) => {
+            setShowCreateModal(false);
+            setCreateDraft(null);
+            setAiModal({ mode, prompt: draftPrompt || '' });
+          }}
           onClose={() => { setShowCreateModal(false); setCreateDraft(null); }}
           onCreated={() => { setShowCreateModal(false); setCreateDraft(null); }}
+        />
+      )}
+
+      {/* Gemini AI Task Modal (đọc tài liệu & gợi ý task) */}
+      {aiModal && canEdit && (
+        <AiTaskModal
+          workspace={workspace}
+          members={members}
+          workload={workload}
+          existingCount={activeTasks.length}
+          initialMode={aiModal.mode}
+          initialPrompt={aiModal.prompt || ''}
+          priorityMeta={PRIORITY_META}
+          labelColors={LABEL_COLORS}
+          memberRoleLabels={MEMBER_ROLE_LABELS}
+          onClose={() => setAiModal(null)}
+          onCreated={() => setAiModal(null)}
         />
       )}
     </div>

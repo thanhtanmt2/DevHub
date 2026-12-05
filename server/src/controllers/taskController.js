@@ -1,6 +1,6 @@
 const {
-  Task, TaskAssignee, SubTask, TaskComment, TaskActivity, TaskSubmission, TaskAttachment,
-  WorkspaceMember, WorkspaceColumn, CandidateProfile, User
+  sequelize, Task, TaskAssignee, SubTask, TaskComment, TaskActivity, TaskSubmission, TaskAttachment,
+  WorkspaceMember, WorkspaceColumn, CandidateProfile, User, Project, ProjectJob, Skill
 } = require('../models');
 const isUuid = (v) => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v);
 const AppError = require('../utils/AppError');
@@ -10,6 +10,7 @@ const path = require('path');
 const notifCtrl = require('./notificationController');
 const { logActivity } = require('../utils/activityLogger');
 const { getWorkspaceAccess, assertWorkspaceOpen } = require('../utils/workspaceAccess');
+const { generateTasksWithGemini } = require('../utils/taskAiHelper');
 
 // ─── Quy tắc nghiệp vụ của bảng Kanban ──────────────────────────────────────
 const STATUS_LABELS = { TODO: 'Cần làm', IN_PROGRESS: 'Đang làm', REVIEW: 'Chờ duyệt', DONE: 'Hoàn thành', CANCELLED: 'Đã hủy' };
@@ -441,6 +442,219 @@ exports.createTask = async (req, res, next) => {
 
     const fullTask = await Task.findByPk(task.id, { include: TASK_INCLUDE });
     res.status(201).json({ success: true, data: fullTask });
+  } catch (error) { next(error); }
+};
+
+// ─── POST /api/tasks/workspace/:workspaceId/ai-generate ─────────────────────
+// Dùng Gemini AI đọc tài liệu đặc tả (mode = 'document') hoặc gợi ý task tiếp theo (mode = 'suggest')
+exports.aiGenerateTasks = async (req, res, next) => {
+  try {
+    const workspaceId = req.params.workspaceId;
+    const access = await requireManageTasks(req, workspaceId);
+    const mode = req.body.mode || (req.file || req.body.raw_text ? 'document' : 'suggest');
+
+    const [project, members, existingTasks] = await Promise.all([
+      access.workspace.project_id
+        ? Project.findByPk(access.workspace.project_id, {
+            attributes: ['id', 'name', 'description', 'start_date', 'expected_end_date'],
+            include: [{
+              model: ProjectJob,
+              attributes: ['id', 'title'],
+              include: [{ model: Skill, through: { attributes: [] }, attributes: ['name'] }],
+            }],
+          })
+        : null,
+      WorkspaceMember.findAll({
+        where: { workspace_id: workspaceId, status: 'ACTIVE' },
+        attributes: ['id', 'role'],
+        include: [
+          {
+            model: CandidateProfile,
+            attributes: ['id', 'professional_title'],
+            include: [
+              { model: User, attributes: ['full_name'] },
+              { model: Skill, through: { attributes: [] }, attributes: ['name'] },
+            ],
+          },
+          {
+            model: ProjectJob,
+            attributes: ['id', 'title'],
+            include: [{ model: Skill, through: { attributes: [] }, attributes: ['name'] }],
+          },
+        ],
+        order: [['joined_at', 'ASC']],
+      }),
+      Task.findAll({
+        where: { workspace_id: workspaceId, status: { [Op.ne]: 'CANCELLED' } },
+        attributes: ['id', 'title', 'status', 'priority'],
+        include: [{ model: WorkspaceMember, as: 'Assignees', attributes: ['id'], through: { attributes: [] } }],
+        order: [['created_at', 'DESC']],
+      }),
+    ]);
+
+    const workload = {};
+    for (const t of existingTasks) {
+      if (t.status === 'DONE') continue;
+      for (const a of (t.Assignees || [])) {
+        workload[a.id] = (workload[a.id] || 0) + 1;
+      }
+    }
+
+    const data = await generateTasksWithGemini({
+      mode,
+      file: req.file,
+      rawText: req.body.raw_text,
+      prompt: req.body.prompt,
+      maxTasks: req.body.max_tasks,
+      context: { workspace: access.workspace, project, members, existingTasks, workload },
+    });
+
+    res.json({ success: true, data });
+  } catch (error) { next(error); }
+};
+
+// ─── POST /api/tasks/workspace/:workspaceId/bulk ────────────────────────────
+// Tạo hàng loạt task từ bản xem trước AI (tất cả đều vào cột "Cần làm")
+exports.bulkCreateTasks = async (req, res, next) => {
+  try {
+    const workspaceId = req.params.workspaceId;
+    const access = await requireManageTasks(req, workspaceId);
+    const items = req.body.tasks;
+    if (!Array.isArray(items) || items.length === 0) {
+      throw new AppError('Vui lòng chọn ít nhất một task để tạo', 400);
+    }
+    if (items.length > 30) {
+      throw new AppError('Mỗi lần chỉ tạo tối đa 30 task', 400);
+    }
+
+    const allMemberIds = items.flatMap((it) => (Array.isArray(it?.assignee_ids) ? it.assignee_ids : []));
+    if (allMemberIds.some((id) => !isUuid(id))) {
+      throw new AppError('Danh sách người được giao không hợp lệ', 400);
+    }
+    const validMemberSet = new Set(await validateAssignees(workspaceId, allMemberIds));
+
+    const prepared = items.map((it, idx) => {
+      if (!it || typeof it !== 'object') throw new AppError(`Dữ liệu task thứ ${idx + 1} không hợp lệ`, 400);
+      const title = cleanTitle(it.title, `Tiêu đề task #${idx + 1}`);
+      const description = it.description ? String(it.description).trim().slice(0, 5000) : null;
+      const priority = validatePriority(it.priority || 'MEDIUM');
+      const labels = it.labels === undefined ? [] : validateLabels(it.labels);
+      const deadline = validateDeadline(it.deadline);
+      const assignee_ids = [...new Set(
+        (Array.isArray(it.assignee_ids) ? it.assignee_ids : []).filter((id) => validMemberSet.has(id))
+      )];
+      const sub_tasks = Array.isArray(it.sub_tasks)
+        ? it.sub_tasks.filter((st) => typeof st === 'string' && st.trim()).map((st) => cleanTitle(st, 'Tên subtask')).slice(0, 20)
+        : [];
+      return { title, description, priority, labels, deadline, assignee_ids, sub_tasks };
+    });
+
+    const createdTasks = await sequelize.transaction(async (t) => {
+      const maxPos = await Task.max('position', { where: { workspace_id: workspaceId, status: 'TODO' }, transaction: t });
+      let nextPos = (maxPos ?? -1) + 1;
+      const created = [];
+
+      for (const item of prepared) {
+        const task = await Task.create({
+          workspace_id: workspaceId,
+          title: item.title,
+          description: item.description,
+          priority: item.priority,
+          deadline: item.deadline,
+          labels: item.labels,
+          status: 'TODO',
+          position: nextPos++,
+        }, { transaction: t });
+
+        if (item.assignee_ids.length) {
+          await TaskAssignee.bulkCreate(
+            item.assignee_ids.map((wm_id) => ({ task_id: task.id, workspace_member_id: wm_id })),
+            { ignoreDuplicates: true, transaction: t }
+          );
+        }
+        if (item.sub_tasks.length) {
+          await SubTask.bulkCreate(
+            item.sub_tasks.map((st, i) => ({ task_id: task.id, title: st, position: i })),
+            { transaction: t }
+          );
+        }
+        await TaskActivity.create({
+          task_id: task.id,
+          workspace_member_id: access.member?.id || null,
+          action: 'TASK_CREATED',
+          description: `Tạo task "${item.title}" (AI)`.slice(0, 500),
+        }, { transaction: t });
+
+        created.push({ task, assignee_ids: item.assignee_ids });
+      }
+      return created;
+    });
+
+    await logActivity(req, {
+      action: 'TASK_CREATED',
+      entity_type: 'workspace',
+      entity_id: workspaceId,
+      entity_name: access.workspace.name,
+      description: `Tạo ${createdTasks.length} task mới trong workspace`,
+      metadata: { workspace_id: workspaceId, count: createdTasks.length },
+    });
+
+    // Gom thông báo theo từng người nhận để tránh gửi quá nhiều email khi tạo hàng loạt
+    const tasksByMember = new Map();
+    for (const { task, assignee_ids } of createdTasks) {
+      for (const wmId of assignee_ids) {
+        if (!tasksByMember.has(wmId)) tasksByMember.set(wmId, []);
+        tasksByMember.get(wmId).push(task);
+      }
+    }
+    if (tasksByMember.size) {
+      const members = await WorkspaceMember.findAll({
+        where: { id: { [Op.in]: [...tasksByMember.keys()] } },
+        attributes: ['id'],
+        include: [{ model: CandidateProfile, attributes: ['id', 'user_id'] }],
+      });
+      const userTasks = new Map();
+      for (const m of members) {
+        const uid = m.CandidateProfile?.user_id;
+        if (!uid || uid === req.user.id) continue;
+        const prev = userTasks.get(uid) || [];
+        const seen = new Set(prev.map((x) => x.id));
+        for (const t of (tasksByMember.get(m.id) || [])) {
+          if (!seen.has(t.id)) { prev.push(t); seen.add(t.id); }
+        }
+        userTasks.set(uid, prev);
+      }
+      await Promise.all([...userTasks.entries()].map(([uid, list]) => {
+        if (list.length === 1) {
+          const single = list[0];
+          return notifCtrl.createNotification({
+            user_id: uid,
+            type: 'TASK_ASSIGNED',
+            title: '📌 Bạn được giao task mới',
+            message: `${actorName(req)} đã giao cho bạn task "${single.title}".\n${taskBrief(single)}`,
+            link: taskLink(single),
+            metadata: { task_id: single.id, workspace_id: workspaceId },
+          });
+        }
+        return notifCtrl.createNotification({
+          user_id: uid,
+          type: 'TASK_ASSIGNED',
+          title: `📌 Bạn được giao ${list.length} task mới`,
+          message: `${actorName(req)} đã giao cho bạn ${list.length} task trong "${access.workspace.name}":\n` +
+            list.slice(0, 6).map((x) => `• ${x.title}`).join('\n') +
+            (list.length > 6 ? `\n...và ${list.length - 6} task khác` : ''),
+          link: `/candidate/workspaces/${workspaceId}`,
+          metadata: { workspace_id: workspaceId, count: list.length },
+        });
+      }));
+    }
+
+    const fullTasks = await Task.findAll({
+      where: { id: { [Op.in]: createdTasks.map((c) => c.task.id) } },
+      include: TASK_INCLUDE,
+      order: [['position', 'ASC']],
+    });
+    res.status(201).json({ success: true, count: fullTasks.length, data: fullTasks });
   } catch (error) { next(error); }
 };
 

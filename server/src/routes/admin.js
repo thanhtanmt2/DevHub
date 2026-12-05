@@ -91,6 +91,7 @@ router.post('/payments/remind-bank-info', [body('workspace_member_id').isUUID()]
 router.put('/payments/:id', [body('amount').isNumeric()], validate, payCtrl.updatePayment);
 router.delete('/payments/:id', payCtrl.deletePayment);
 router.put('/payments/:id/process', [body('status').isIn(['PAID', 'PENDING'])], validate, payCtrl.processPayment);
+router.put('/payments/:id/proof', payCtrl.updatePaymentProof);
 
 // Logs
 const logCtrl = require('../controllers/activityLogController');

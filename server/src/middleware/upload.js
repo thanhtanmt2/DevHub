@@ -110,22 +110,26 @@ const uploadTaskFile = multer({
   fileFilter: taskFileFilter
 });
 
-// ─── File JD (Mô tả công việc) để AI đọc & lọc thông tin ──────────────────────
+// ─── File tài liệu (JD, đặc tả task...) giữ trong RAM để AI đọc ───────────────
 const JD_FILE_EXTENSIONS = ['.pdf', '.docx', '.txt', '.md', '.png', '.jpg', '.jpeg', '.webp'];
+const AI_DOC_EXTENSIONS = ['.pdf', '.docx', '.txt', '.md', '.csv', '.json', '.png', '.jpg', '.jpeg', '.webp'];
 
-const jdFileFilter = (req, file, cb) => {
-  const ext = path.extname(Buffer.from(file.originalname, 'latin1').toString('utf8')).toLowerCase();
-  if (JD_FILE_EXTENSIONS.includes(ext)) {
-    cb(null, true);
-  } else {
-    cb(new AppError(`Chỉ chấp nhận file định dạng: ${JD_FILE_EXTENSIONS.join(', ')}`, 400), false);
-  }
+function makeMemoryDocUpload(allowedExts) {
+  return multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024 }, // 10MB max
+    fileFilter: (req, file, cb) => {
+      const ext = path.extname(Buffer.from(file.originalname, 'latin1').toString('utf8')).toLowerCase();
+      if (allowedExts.includes(ext)) cb(null, true);
+      else cb(new AppError(`Chỉ chấp nhận file định dạng: ${allowedExts.join(', ')}`, 400), false);
+    },
+  });
+}
+
+const uploadJD = makeMemoryDocUpload(JD_FILE_EXTENSIONS);
+const uploadTaskDoc = makeMemoryDocUpload(AI_DOC_EXTENSIONS);
+
+module.exports = {
+  uploadCV, uploadImage, uploadTaskFile, uploadJD, uploadTaskDoc,
+  TASK_FILE_EXTENSIONS, JD_FILE_EXTENSIONS, AI_DOC_EXTENSIONS,
 };
-
-const uploadJD = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB max
-  fileFilter: jdFileFilter,
-});
-
-module.exports = { uploadCV, uploadImage, uploadTaskFile, uploadJD, TASK_FILE_EXTENSIONS, JD_FILE_EXTENSIONS };

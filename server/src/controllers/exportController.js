@@ -31,6 +31,7 @@ exports.exportPaymentsExcel = async (req, res, next) => {
       { header: 'Trạng thái', key: 'status', width: 14 },
       { header: 'Ngày thanh toán', key: 'paid_at', width: 20 },
       { header: 'Ngày tạo', key: 'created', width: 20 },
+      { header: 'Ảnh minh chứng', key: 'proof', width: 28 },
     ];
 
     // Header style
@@ -55,6 +56,7 @@ exports.exportPaymentsExcel = async (req, res, next) => {
         status: STATUS_VN[p.status] || p.status,
         paid_at: p.paid_at ? new Date(p.paid_at).toLocaleDateString('vi-VN') : '—',
         created: new Date(p.createdAt).toLocaleDateString('vi-VN'),
+        proof: p.proof_image_url ? 'Có đính kèm' : '—',
       });
       // Color by status
       const statusCell = row.getCell('status');
@@ -67,7 +69,7 @@ exports.exportPaymentsExcel = async (req, res, next) => {
     });
 
     // Auto-filter
-    sheet.autoFilter = { from: 'A1', to: 'J1' };
+    sheet.autoFilter = { from: 'A1', to: 'K1' };
     sheet.views = [{ state: 'frozen', ySplit: 1 }];
 
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

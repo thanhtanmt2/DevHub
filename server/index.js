@@ -132,6 +132,8 @@ const startServer = async () => {
         ADD COLUMN IF NOT EXISTS interview_criteria_scores JSONB,
         ADD COLUMN IF NOT EXISTS interview_feedback TEXT,
         ADD COLUMN IF NOT EXISTS interview_evaluated_at TIMESTAMP WITH TIME ZONE;
+      ALTER TABLE payments
+        ADD COLUMN IF NOT EXISTS proof_image_url VARCHAR(500);
     `).catch((err) => console.warn('Schema check warning:', err.message));
     console.log('✅ Database connected');
     if (process.env.NODE_ENV === 'development') {

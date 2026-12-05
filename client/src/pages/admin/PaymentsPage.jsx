@@ -3,8 +3,10 @@ import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { adminApi } from '@/api/adminApi';
+import { uploadApi } from '@/api/uploadApi';
 import Avatar from '@/components/common/Avatar';
 import Icon, { IconBadge } from '@/components/common/Icon';
+import ImageLightbox from '@/components/common/ImageLightbox';
 import LoadingSpinner from '@/components/common/LoadingSpinner';
 import MoneyInput from '@/components/common/MoneyInput';
 import PageBanner from '@/components/common/PageBanner';
@@ -17,11 +19,27 @@ import { VIETQR_BANKS, resolveVietQrBank, buildVietQrUrl, buildTransferContent }
 // quét QR chuyển khoản bằng điện thoại rồi bấm "Đã chuyển khoản xong". Chỉ có 2 trạng thái: chưa thanh toán / đã thanh toán.
 
 const MIN_AMOUNT = 1000; // đồng; mọi số nguyên từ mức này trở lên đều hợp lệ (ngân hàng chuyển được là nhập được)
+const MAX_PROOF_BYTES = 5 * 1024 * 1024;
+const ALLOWED_PROOF_EXT = /\.(jpe?g|png|gif|webp)$/i;
 const formatMoney = (n) => `${new Intl.NumberFormat('vi-VN').format(Math.round(Number(n) || 0))}đ`;
 const copyText = (text, label) => {
   if (!text) return;
   navigator.clipboard?.writeText(String(text)).then(() => toast.success(`Đã sao chép ${label}`), () => toast.error('Không sao chép được'));
 };
+
+async function uploadProofImageFile(file) {
+  if (!file) return null;
+  if (!file.type?.startsWith('image/') && !ALLOWED_PROOF_EXT.test(file.name || '')) {
+    throw new Error('Chỉ chấp nhận ảnh định dạng JPG, PNG, GIF hoặc WebP');
+  }
+  if (file.size > MAX_PROOF_BYTES) {
+    throw new Error('Ảnh minh chứng tối đa 5MB');
+  }
+  const res = await uploadApi.uploadImage(file);
+  const url = res?.data?.data?.url;
+  if (!url) throw new Error('Không nhận được đường dẫn ảnh từ máy chủ');
+  return url;
+}
 
 // Chuẩn hóa một thành viên dự án thành một dòng thanh toán
 const toRow = (m) => {
@@ -179,6 +197,46 @@ function PayModal({ row, onClose, onPaid, pending }) {
   useEscapeKey(onClose);
   const [amount, setAmount] = useState(row.amount ? String(row.amount) : '');
   const [bankCode, setBankCode] = useState('');
+  const [proofUrl, setProofUrl] = useState(row.pay?.proof_image_url || '');
+  const [uploadingProof, setUploadingProof] = useState(false);
+  const [draggingProof, setDraggingProof] = useState(false);
+  const [zoomProof, setZoomProof] = useState(false);
+  const proofInputRef = useRef(null);
+
+  const handleProofFile = useCallback(async (file) => {
+    if (!file) return;
+    setUploadingProof(true);
+    try {
+      const url = await uploadProofImageFile(file);
+      if (url) {
+        setProofUrl(url);
+        toast.success('Đã tải ảnh minh chứng');
+      }
+    } catch (e) {
+      toast.error(e.response?.data?.message || e.message || 'Tải ảnh minh chứng thất bại');
+    } finally {
+      setUploadingProof(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const onPaste = (e) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type?.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            handleProofFile(file);
+            break;
+          }
+        }
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [handleProofFile]);
   const { bank } = row;
   const bankName = bankCode || bank?.bank_name || '';
   const detected = resolveVietQrBank(bankName);
@@ -274,16 +332,94 @@ function PayModal({ row, onClose, onPaid, pending }) {
                 {VIETQR_BANKS.map((b) => <option key={b.code} value={b.code}>{b.shortName}</option>)}
               </select>
             )}
+
+            {/* Tùy chọn đính kèm ảnh minh chứng chuyển khoản */}
+            <div className="mt-4 pt-3 border-t border-gray-100">
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <span className="text-xs font-semibold text-gray-500">Ảnh minh chứng chuyển khoản</span>
+                <span className="text-[11px] text-gray-400">Không bắt buộc</span>
+              </div>
+              <input
+                ref={proofInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/gif,image/webp"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  handleProofFile(file);
+                }}
+              />
+              {proofUrl ? (
+                <div className="flex items-center gap-3 rounded-xl border border-gray-200 bg-gray-50/70 p-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setZoomProof(true)}
+                    className="relative w-16 h-16 flex-shrink-0 rounded-lg overflow-hidden border border-gray-200 bg-white group"
+                    title="Nhấn để phóng to"
+                  >
+                    <img src={proofUrl} alt="Ảnh minh chứng chuyển khoản" className="w-full h-full object-cover" />
+                    <span className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors flex items-center justify-center text-white opacity-0 group-hover:opacity-100">
+                      <Icon name="maximize" className="w-4 h-4" />
+                    </span>
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-emerald-700">Đã đính kèm biên lai</p>
+                    <p className="text-[11px] text-gray-400 truncate mt-0.5">Ứng viên sẽ xem được ảnh này sau khi xác nhận.</p>
+                    <div className="flex flex-wrap items-center gap-3 mt-1.5">
+                      <button type="button" onClick={() => setZoomProof(true)} className="text-xs font-medium text-primary-700 hover:underline">Xem ảnh</button>
+                      <button type="button" onClick={() => proofInputRef.current?.click()} disabled={uploadingProof} className="text-xs font-medium text-gray-600 hover:text-gray-900 hover:underline disabled:opacity-50">
+                        {uploadingProof ? 'Đang tải...' : 'Đổi ảnh'}
+                      </button>
+                      <button type="button" onClick={() => setProofUrl('')} disabled={uploadingProof} className="text-xs font-medium text-red-600 hover:underline disabled:opacity-50">Gỡ</button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => { if (!uploadingProof) proofInputRef.current?.click(); }}
+                  onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !uploadingProof) { e.preventDefault(); proofInputRef.current?.click(); } }}
+                  onDragOver={(e) => { e.preventDefault(); setDraggingProof(true); }}
+                  onDragLeave={() => setDraggingProof(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDraggingProof(false);
+                    handleProofFile(e.dataTransfer?.files?.[0]);
+                  }}
+                  className={`rounded-xl border-2 border-dashed px-3 py-3 text-center transition-colors cursor-pointer ${draggingProof ? 'border-primary-500 bg-primary-50/70' : 'border-gray-200 hover:border-primary-300 bg-gray-50/50'}`}
+                >
+                  {uploadingProof ? (
+                    <span className="inline-flex items-center gap-2 text-xs font-medium text-primary-700">
+                      <span className="w-3.5 h-3.5 rounded-full border-2 border-primary-500 border-t-transparent animate-spin" />
+                      Đang tải ảnh lên...
+                    </span>
+                  ) : (
+                    <>
+                      <p className="text-xs font-medium text-gray-600 inline-flex items-center gap-1.5">
+                        <Icon name="upload" className="w-3.5 h-3.5 text-gray-400" />
+                        Chọn ảnh biên lai, kéo thả hoặc bấm <kbd className="px-1.5 py-0.5 text-[10px] font-semibold bg-white border border-gray-200 rounded">Ctrl + V</kbd>
+                      </p>
+                      <p className="text-[11px] text-gray-400 mt-0.5">JPG, PNG, GIF, WebP · tối đa 5MB</p>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2 px-5 py-3.5 border-t border-gray-100 bg-gray-50/60 rounded-b-2xl">
           <button type="button" onClick={onClose} className="btn-secondary text-sm">Đóng</button>
-          <button type="button" onClick={() => onPaid(n)} disabled={n < MIN_AMOUNT || pending} className="btn-primary text-sm !bg-none !bg-emerald-600 hover:!bg-emerald-700">
+          <button type="button" onClick={() => onPaid(n, proofUrl || null)} disabled={n < MIN_AMOUNT || pending || uploadingProof} className="btn-primary text-sm !bg-none !bg-emerald-600 hover:!bg-emerald-700">
             <Icon name="check" className="w-4 h-4" strokeWidth={2.4} />{pending ? 'Đang lưu...' : `Đã chuyển khoản xong (${formatMoney(n)})`}
           </button>
         </div>
       </div>
+      {zoomProof && proofUrl && (
+        <ImageLightbox src={proofUrl} alt="Ảnh minh chứng chuyển khoản" onClose={() => setZoomProof(false)} />
+      )}
     </div>
   );
 }
@@ -299,6 +435,10 @@ export default function PaymentsPage() {
   const [showOpen, setShowOpen] = useState(false); // mặc định chỉ hiện dự án đã đóng (đến lúc thanh toán)
   const [search, setSearch] = useState('');
   const [payTarget, setPayTarget] = useState(null);
+  const [proofPaymentId, setProofPaymentId] = useState(null);
+  const [uploadingRowId, setUploadingRowId] = useState(null);
+  const rowProofInputRef = useRef(null);
+  const rowProofTargetIdRef = useRef(null);
 
   const { data: members, isLoading } = useQuery({ queryKey: ['admin-payable-members'], queryFn: () => adminApi.getPayableMembers().then((r) => r.data.data) });
   const rows = useMemo(() => (members || []).map(toRow), [members]);
@@ -313,14 +453,42 @@ export default function PaymentsPage() {
     onError: fail('Chưa lưu được số tiền'),
   });
   const markPaid = useMutation({
-    mutationFn: async ({ row, amount }) => {
+    mutationFn: async ({ row, amount, proof_image_url }) => {
       let pay = row.pay;
       if (!pay) pay = (await adminApi.createPayment({ workspace_member_id: row.m.id, amount })).data.data;
-      return adminApi.processPayment(pay.id, { status: 'PAID', amount });
+      return adminApi.processPayment(pay.id, { status: 'PAID', amount, ...(proof_image_url ? { proof_image_url } : {}) });
     },
     onSuccess: (_, { row }) => { refresh(); setPayTarget(null); toast.success(`Đã đánh dấu đã thanh toán cho ${row.user?.full_name || 'thành viên'}`); },
     onError: fail('Chưa đánh dấu được'),
   });
+  const proofMut = useMutation({
+    mutationFn: ({ id, proof_image_url }) => adminApi.updatePaymentProof(id, proof_image_url),
+    onSuccess: (_, { proof_image_url }) => {
+      refresh();
+      if (!proof_image_url) setProofPaymentId(null);
+      toast.success(proof_image_url ? 'Đã cập nhật ảnh minh chứng' : 'Đã gỡ ảnh minh chứng');
+    },
+    onError: fail('Không cập nhật được ảnh minh chứng'),
+  });
+  const triggerRowProofUpload = (paymentId) => {
+    rowProofTargetIdRef.current = paymentId;
+    rowProofInputRef.current?.click();
+  };
+  const onRowProofFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    const targetId = rowProofTargetIdRef.current;
+    if (!file || !targetId) return;
+    setUploadingRowId(targetId);
+    try {
+      const url = await uploadProofImageFile(file);
+      if (url) await proofMut.mutateAsync({ id: targetId, proof_image_url: url });
+    } catch (err) {
+      if (!err.response) toast.error(err.message || 'Tải ảnh minh chứng thất bại');
+    } finally {
+      setUploadingRowId(null);
+    }
+  };
   const undo = useMutation({
     mutationFn: ({ row }) => adminApi.processPayment(row.pay.id, { status: 'PENDING' }),
     onSuccess: () => { refresh(); toast.success('Đã chuyển về chưa thanh toán'); },
@@ -454,6 +622,27 @@ export default function PaymentsPage() {
                   <div className="w-36 flex-shrink-0 flex flex-col items-start gap-0.5">
                     <Chip paid={r.paid} />
                     {r.paid && r.pay?.paid_at && <span className="text-[0.6875rem] text-gray-400">{new Date(r.pay.paid_at).toLocaleDateString('vi-VN')}</span>}
+                    {r.paid && r.pay?.id && (
+                      r.pay.proof_image_url ? (
+                        <button
+                          type="button"
+                          onClick={() => setProofPaymentId(r.pay.id)}
+                          className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:underline"
+                        >
+                          <Icon name="eye" className="w-3.5 h-3.5" />Xem minh chứng
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => triggerRowProofUpload(r.pay.id)}
+                          disabled={uploadingRowId === r.pay.id || proofMut.isPending}
+                          className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-gray-500 hover:text-primary-700 hover:underline disabled:opacity-50"
+                        >
+                          <Icon name="upload" className="w-3.5 h-3.5" />
+                          {uploadingRowId === r.pay.id ? 'Đang tải...' : '+ Thêm minh chứng'}
+                        </button>
+                      )
+                    )}
                   </div>
 
                   <div className="w-32 flex-shrink-0 flex justify-end">
@@ -470,7 +659,58 @@ export default function PaymentsPage() {
         );
       })}
 
-      {payTarget && <PayModal row={payTarget} pending={markPaid.isPending} onClose={() => setPayTarget(null)} onPaid={(amount) => markPaid.mutate({ row: payTarget, amount })} />}
+      <input
+        ref={rowProofInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/gif,image/webp"
+        className="hidden"
+        onChange={onRowProofFileChange}
+      />
+
+      {payTarget && (
+        <PayModal
+          row={payTarget}
+          pending={markPaid.isPending}
+          onClose={() => setPayTarget(null)}
+          onPaid={(amount, proof_image_url) => markPaid.mutate({ row: payTarget, amount, proof_image_url })}
+        />
+      )}
+
+      {proofPaymentId && (() => {
+        const proofRow = rows.find((r) => r.pay?.id === proofPaymentId);
+        if (!proofRow?.pay?.proof_image_url) return null;
+        const busy = uploadingRowId === proofRow.pay.id || proofMut.isPending;
+        return (
+          <ImageLightbox
+            src={proofRow.pay.proof_image_url}
+            alt={`Ảnh minh chứng thanh toán cho ${proofRow.user?.full_name || 'thành viên'}`}
+            onClose={() => setProofPaymentId(null)}
+          >
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2" onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                onClick={() => triggerRowProofUpload(proofRow.pay.id)}
+                disabled={busy}
+                className="btn-secondary text-xs !bg-white/95"
+              >
+                <Icon name="upload" className="w-3.5 h-3.5" />
+                {uploadingRowId === proofRow.pay.id ? 'Đang tải...' : 'Đổi ảnh'}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const ok = await confirm({ title: 'Gỡ ảnh minh chứng', message: 'Gỡ ảnh minh chứng khỏi khoản thanh toán này?', confirmText: 'Gỡ ảnh', tone: 'danger' });
+                  if (ok) proofMut.mutate({ id: proofRow.pay.id, proof_image_url: null });
+                }}
+                disabled={busy}
+                className="btn-secondary text-xs !bg-white/95 !text-red-600 hover:!bg-red-50"
+              >
+                <Icon name="trash" className="w-3.5 h-3.5" />Gỡ ảnh
+              </button>
+            </div>
+          </ImageLightbox>
+        );
+      })()}
     </div>
   );
 }

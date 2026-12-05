@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const { body } = require('express-validator');
 const { protect, authorize } = require('../middleware/auth');
+const { uploadTaskDoc } = require('../middleware/upload');
 const validate = require('../middleware/validate');
 const ctrl = require('../controllers/taskController');
 
@@ -8,6 +9,10 @@ router.use(protect);
 
 // GET all tasks for a workspace
 router.get('/workspace/:workspaceId', ctrl.getWorkspaceTasks);
+
+// POST AI đọc tài liệu / gợi ý task và tạo hàng loạt (Admin hoặc Lead)
+router.post('/workspace/:workspaceId/ai-generate', uploadTaskDoc.single('file'), ctrl.aiGenerateTasks);
+router.post('/workspace/:workspaceId/bulk', ctrl.bulkCreateTasks);
 
 // GET single task with full details
 router.get('/:id', ctrl.getTaskById);

@@ -589,12 +589,17 @@ exports.searchCandidates = async (req, res, next) => {
       }
     }
 
-    // Danh sách ứng viên đã lưu của nhà tuyển dụng hiện tại
+    // Danh sách ứng viên đã lưu của nhà tuyển dụng hiện tại (chỉ tính các hồ sơ đang bật cho phép tìm kiếm)
     const savedRows = await SavedCandidate.findAll({
       where: { user_id: req.user.id },
       attributes: ['candidate_profile_id'],
+      include: [{ model: CandidateProfile, attributes: ['privacy_settings'], required: true }],
     });
-    const savedSet = new Set(savedRows.map((s) => s.candidate_profile_id));
+    const savedSet = new Set(
+      savedRows
+        .filter((s) => normalizePrivacySettings(s.CandidateProfile?.privacy_settings).is_searchable)
+        .map((s) => s.candidate_profile_id),
+    );
     if (saved_only === '1' || saved_only === 'true') {
       where.id = { [Op.in]: [...savedSet] };
     }
@@ -793,6 +798,11 @@ exports.getCandidateForEmployer = async (req, res, next) => {
     });
     if (!profile) throw new AppError('Không tìm thấy ứng viên', 404);
 
+    const effectivePrivacy = normalizePrivacySettings(profile.privacy_settings);
+    if (!effectivePrivacy.is_searchable) {
+      throw new AppError('Ứng viên đang tắt chế độ cho phép tìm kiếm hồ sơ', 403);
+    }
+
     // Hồ sơ của ứng viên này đã nộp vào các tin của chính doanh nghiệp (để nhà tuyển dụng quay lại xử lý)
     const applications = company ? (await Application.findAll({
       where: { candidate_profile_id: profile.id },
@@ -800,17 +810,6 @@ exports.getCandidateForEmployer = async (req, res, next) => {
       include: [{ model: JobPost, where: { company_id: company.id }, attributes: ['id', 'title'] }],
       order: [['applied_at', 'DESC']],
     })).map((a) => ({ id: a.id, status: a.status, applied_at: a.applied_at, job_id: a.JobPost.id, job_title: a.JobPost.title })) : [];
-
-    const hasAppliedToCompany = applications.length > 0;
-    const rawPrivacy = normalizePrivacySettings(profile.privacy_settings);
-    if (!rawPrivacy.is_searchable && !hasAppliedToCompany) {
-      throw new AppError('Ứng viên đang tắt chế độ cho phép tìm kiếm hồ sơ', 403);
-    }
-
-    // Nếu ứng viên đã chủ động nộp đơn vào tin của công ty này thì công ty được xem đầy đủ hồ sơ & CV
-    const effectivePrivacy = hasAppliedToCompany
-      ? normalizePrivacySettings({}, DEFAULT_PRIVACY)
-      : rawPrivacy;
 
     const hiddenSections = {
       email: !effectivePrivacy.show_email,
@@ -918,7 +917,7 @@ exports.getCandidateForEmployer = async (req, res, next) => {
         cvs: effectivePrivacy.show_cv ? (p.cvs || []) : [],
         projects: visibleProjects,
         applications,
-        full_access_by_application: hasAppliedToCompany,
+        full_access_by_application: false,
         hidden_sections: hiddenSections,
         summary: {
           project_count: effectivePrivacy.show_devhub_projects ? projects.length : 0,
@@ -1284,15 +1283,10 @@ exports.toggleSaveCandidate = async (req, res, next) => {
     const existing = await SavedCandidate.findOne({
       where: { user_id: req.user.id, candidate_profile_id: profile.id },
     });
-    // Ứng viên đã tắt "cho phép tìm kiếm" thì không lưu mới được (trừ khi họ đã ứng tuyển vào công ty này); bỏ lưu thì luôn được
-    const isAdminUser = Array.isArray(req.user.roles) && req.user.roles.includes('ADMIN');
+    // Ứng viên đã tắt "cho phép tìm kiếm" thì nhà tuyển dụng không lưu mới được; bỏ lưu thì luôn được
+    const isAdminUser = Array.isArray(req.userRoles) && req.userRoles.includes('ADMIN');
     if (!isAdminUser && !existing && !normalizePrivacySettings(profile.privacy_settings).is_searchable) {
-      const company = await Company.findOne({ where: { user_id: req.user.id }, attributes: ['id'] });
-      const applied = company ? await Application.count({
-        where: { candidate_profile_id: profile.id },
-        include: [{ model: JobPost, where: { company_id: company.id }, attributes: [], required: true }],
-      }) : 0;
-      if (!applied) throw new AppError('Ứng viên đang tắt chế độ cho phép tìm kiếm hồ sơ nên không thể lưu', 403);
+      throw new AppError('Ứng viên đang tắt chế độ cho phép tìm kiếm hồ sơ nên không thể lưu', 403);
     }
     if (existing) {
       await existing.destroy();

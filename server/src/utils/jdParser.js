@@ -307,5 +307,6 @@ async function parseJobDescriptionFile(file, skillNames = []) {
 
 module.exports = {
   parseJobDescriptionFile,
+  extractTextFromDocx,
   ALLOWED_JD_EXTENSIONS,
 };

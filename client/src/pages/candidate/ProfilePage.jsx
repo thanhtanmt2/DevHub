@@ -4,6 +4,7 @@ import CvImportModal from '@/components/candidate/CvImportModal';
 import { SkillEvidenceModal } from '@/components/common/Badges';
 import { useConfirm } from '@/components/common/ConfirmDialog';
 import AvatarUploader from '@/components/common/AvatarUploader';
+import ImageLightbox from '@/components/common/ImageLightbox';
 import { RankBadge } from '@/components/candidate/RankBadge';
 import { useState, useRef, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -382,7 +383,6 @@ function ProfileInfoTab({ profile, qc }) {
               type="button"
               disabled={privacyMutation.isPending}
               onClick={() => handlePresetPrivacy({
-                is_searchable: true,
                 show_email: false,
                 show_phone: false,
                 show_address: false,
@@ -415,7 +415,7 @@ function ProfileInfoTab({ profile, qc }) {
             <p className="text-xs text-gray-600 mt-0.5">
               {privacy.is_searchable
                 ? 'Hồ sơ của bạn sẽ xuất hiện trong trang Tìm kiếm ứng viên của Nhà tuyển dụng theo các mục được bật bên dưới.'
-                : 'Hồ sơ của bạn đã được ẩn hoàn toàn khỏi trang Tìm kiếm ứng viên của Nhà tuyển dụng.'}
+                : 'Hồ sơ của bạn đã được ẩn hoàn toàn khỏi trang Tìm kiếm và trang Chi tiết ứng viên đối với mọi Nhà tuyển dụng.'}
             </p>
           </div>
           <button
@@ -480,7 +480,7 @@ function ProfileInfoTab({ profile, qc }) {
         <div className="mt-4 p-3 rounded-lg bg-blue-50/70 border border-blue-100 flex items-start gap-2 text-xs text-blue-800">
           <Icon name="info" className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
           <span>
-            <strong>Lưu ý khi ứng tuyển:</strong> Đối với những công ty mà bạn đã <strong>chủ động nộp đơn ứng tuyển</strong> vào tin tuyển dụng của họ, công ty đó sẽ được phép xem đầy đủ hồ sơ và CV bạn đã nộp để phục vụ quá trình xét duyệt. Các công ty khác tìm kiếm trên hệ thống sẽ chỉ thấy những mục bạn bật cho phép ở trên.
+            <strong>Lưu ý quyền riêng tư:</strong> Các tùy chỉnh trên áp dụng cho <strong>mọi Nhà tuyển dụng</strong> ở cả trang Tìm kiếm lẫn khi truy cập trực tiếp trang Chi tiết hồ sơ (nếu tắt tìm kiếm hồ sơ thì trang chi tiết cũng bị khóa). Đối với những công ty bạn đã nộp đơn ứng tuyển, nhà tuyển dụng chỉ xem được thông tin đơn và bản CV bạn đã đính kèm trong mục Hồ sơ ứng tuyển của tin tuyển dụng đó.
           </span>
         </div>
       </div>
@@ -1001,6 +1001,7 @@ function PaymentTab({ paymentInfo, user, qc }) {
   const [qrLoading, setQrLoading] = useState(false);
   const [manualUnlocked, setManualUnlocked] = useState(false);
   const [editedManually, setEditedManually] = useState(false);
+  const [proofPreviewUrl, setProofPreviewUrl] = useState(null);
 
   useEffect(() => {
     setForm({
@@ -1422,6 +1423,7 @@ function PaymentTab({ paymentInfo, user, qc }) {
                   <th className="p-3 font-semibold">Số tiền</th>
                   <th className="p-3 font-semibold">Mã giao dịch</th>
                   <th className="p-3 font-semibold">Trạng thái</th>
+                  <th className="p-3 font-semibold">Minh chứng</th>
                   <th className="p-3 font-semibold">Ngày thanh toán</th>
                 </tr>
               </thead>
@@ -1450,6 +1452,24 @@ function PaymentTab({ paymentInfo, user, qc }) {
                           {st.label}
                         </span>
                       </td>
+                      <td className="p-3 whitespace-nowrap">
+                        {p.proof_image_url ? (
+                          <button
+                            type="button"
+                            onClick={() => setProofPreviewUrl(p.proof_image_url)}
+                            className="inline-flex items-center gap-2 text-xs font-medium text-primary-700 hover:underline"
+                          >
+                            <img
+                              src={p.proof_image_url}
+                              alt="Ảnh minh chứng"
+                              className="w-8 h-8 rounded object-cover border border-gray-200"
+                            />
+                            <span>Xem ảnh</span>
+                          </button>
+                        ) : (
+                          <span className="text-xs text-gray-400">—</span>
+                        )}
+                      </td>
                       <td className="p-3 text-xs text-gray-500 whitespace-nowrap">
                         {p.paid_at
                           ? new Date(p.paid_at).toLocaleDateString('vi-VN', {
@@ -1469,6 +1489,27 @@ function PaymentTab({ paymentInfo, user, qc }) {
           </div>
         )}
       </div>
+
+      {proofPreviewUrl && (
+        <ImageLightbox
+          src={proofPreviewUrl}
+          alt="Ảnh minh chứng thanh toán"
+          onClose={() => setProofPreviewUrl(null)}
+        >
+          <div className="mt-3 flex justify-center" onClick={(e) => e.stopPropagation()}>
+            <a
+              href={proofPreviewUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              download
+              className="inline-flex items-center gap-1.5 rounded-lg bg-white/95 px-3.5 py-2 text-xs font-semibold text-gray-800 shadow hover:bg-white"
+            >
+              <Icon name="external" className="w-3.5 h-3.5" />
+              Mở / tải ảnh gốc
+            </a>
+          </div>
+        </ImageLightbox>
+      )}
     </div>
   );
 }

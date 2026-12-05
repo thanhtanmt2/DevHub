@@ -7,6 +7,7 @@ module.exports = (sequelize, DataTypes) => {
     transaction_code: { type: DataTypes.STRING(100) },
     status: { type: DataTypes.ENUM('PENDING', 'PROCESSING', 'PAID', 'FAILED'), defaultValue: 'PENDING' },
     paid_at: { type: DataTypes.DATE },
+    proof_image_url: { type: DataTypes.STRING(500), allowNull: true },
   }, {
     tableName: 'payments',
     underscored: true,

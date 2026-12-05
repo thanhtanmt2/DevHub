@@ -411,6 +411,8 @@ export default function CandidateDetailPage() {
     queryKey: [isAdminView ? 'admin-candidate' : 'employer-candidate', id],
     queryFn: () => (isAdminView ? adminApi.getCandidateProfile(id) : companyApi.getCandidateProfile(id)),
     retry: false,
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
   const c = data?.data?.data;
 
@@ -440,9 +442,14 @@ export default function CandidateDetailPage() {
         <p className="text-sm text-slate-500 mt-1">
           {error?.response?.data?.message || 'Hồ sơ có thể đã bị xóa hoặc đường dẫn không đúng.'}
         </p>
-        <Link to={isAdminView ? '/admin/candidates' : '/employer/candidates'} className="btn-primary inline-block mt-4">
-          {isAdminView ? '← Về danh sách ứng viên' : '← Về trang tìm ứng viên'}
-        </Link>
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+          <button type="button" onClick={back} className="btn-secondary">
+            ← Quay lại
+          </button>
+          <Link to={isAdminView ? '/admin/candidates' : '/employer/candidates'} className="btn-primary">
+            {isAdminView ? 'Về danh sách ứng viên' : 'Về trang tìm ứng viên'}
+          </Link>
+        </div>
       </div>
     );
   }
@@ -516,7 +523,7 @@ export default function CandidateDetailPage() {
         <h3 className="font-bold text-slate-900 mb-2">CV của ứng viên</h3>
         <p className="text-xs text-slate-400 flex items-center gap-2 bg-slate-50 border border-dashed border-slate-200 rounded-lg p-3">
           <Icon name="lock" className="w-4 h-4 flex-shrink-0" />
-          <span>Ứng viên đang ẩn CV trong tìm kiếm công khai (chỉ hiển thị với công ty mà ứng viên nộp đơn).</span>
+          <span>Ứng viên đã ẩn danh sách CV theo cài đặt quyền riêng tư. Nếu ứng viên đã nộp đơn vào tin của bạn, hãy xem CV đính kèm tại mục Hồ sơ ứng tuyển của tin đó.</span>
         </p>
       </div>
     ) : c.cvs?.length > 0 && (
@@ -547,11 +554,9 @@ export default function CandidateDetailPage() {
   const appsCard = c.applications?.length > 0 && (
       <div className="card !p-5 border-primary-200 bg-primary-50/30">
         <h3 className="font-bold text-slate-900 mb-1">Đã ứng tuyển vào tin của bạn</h3>
-        {c.full_access_by_application && (
-          <p className="text-xs text-primary-700 mb-3">
-            Bạn đang xem đầy đủ hồ sơ & CV vì ứng viên đã nộp đơn vào doanh nghiệp của bạn.
-          </p>
-        )}
+        <p className="text-xs text-slate-600 mb-3">
+          Bấm vào tin tuyển dụng bên dưới để xem đơn và CV ứng viên đã nộp kèm.
+        </p>
         <div className="space-y-2">
           {c.applications.map((a) => {
             const st = EMPLOYER_APPLICATION_STATUS[a.status] || EMPLOYER_APPLICATION_STATUS.PENDING;
