@@ -35,6 +35,37 @@ const formatSalary = (amount) => {
   return `${new Intl.NumberFormat('vi-VN').format(amount)}đ`;
 };
 
+// Tên người phỏng vấn: rê chuột (hoặc Tab tới) thì hiện thẻ nhỏ có chức danh và email liên hệ
+function InterviewerHoverName({ name, title, email }) {
+  return (
+    <span className="relative inline-block group align-baseline">
+      <strong tabIndex={0} className="cursor-help underline decoration-dotted underline-offset-2 outline-none">
+        {name}
+      </strong>
+      <span
+        role="tooltip"
+        className="invisible opacity-0 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 transition-opacity absolute left-0 top-full z-30 pt-1.5"
+      >
+        <span className="block w-64 rounded-xl border border-slate-200 bg-white shadow-lg p-3 text-left font-normal">
+          <span className="block text-sm font-bold text-slate-900">{name}</span>
+          {title && <span className="block text-xs text-slate-500 mt-0.5">{title}</span>}
+          {email ? (
+            <a
+              href={`mailto:${email}`}
+              className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-primary-700 hover:underline break-all"
+            >
+              <Icon name="mail" className="w-3.5 h-3.5 flex-shrink-0" />
+              {email}
+            </a>
+          ) : (
+            <span className="block mt-2 text-xs text-slate-400">Chưa có email liên hệ</span>
+          )}
+        </span>
+      </span>
+    </span>
+  );
+}
+
 export default function MyApplicationsPage() {
   const confirm = useConfirm();
   const [activeTab, setActiveTab] = useState('projects');
@@ -95,10 +126,11 @@ export default function MyApplicationsPage() {
   });
 
   // Lấy các khung giờ đã bận của người phỏng vấn khi ứng viên mở bảng tự chọn giờ
-  const { data: slotsRes, isLoading: loadingSlots } = useQuery({
+  const { data: slotsRes, isLoading: loadingSlots, error: slotsError } = useQuery({
     queryKey: ['candidate-interview-slots', rescheduleAppId],
     queryFn: () => candidateApi.getProjectInterviewSlots(rescheduleAppId),
     enabled: !!rescheduleAppId,
+    retry: false,
   });
 
   const handleWithdraw = async (e, appId) => {
@@ -257,7 +289,12 @@ export default function MyApplicationsPage() {
                                 {' '}({app.interview_duration || 30} phút)
                                 {app.interviewer_name && (
                                   <span className="block mt-1">
-                                    <span className="font-semibold">Người phỏng vấn:</span> <strong>{app.interviewer_name}</strong>
+                                    <span className="font-semibold">Người phỏng vấn:</span>{' '}
+                                    <InterviewerHoverName
+                                      name={app.Interviewer?.name || app.interviewer_name}
+                                      title={app.Interviewer?.title}
+                                      email={app.Interviewer?.email}
+                                    />
                                   </span>
                                 )}
                               </p>
@@ -285,7 +322,14 @@ export default function MyApplicationsPage() {
                               const busySlots = slotData?.busy_slots || [];
                               const durationMin = slotData?.interview_duration || app.interview_duration || 30;
                               const interviewerName =
-                                slotData?.interviewer_name || app.interviewer_name || 'Ban quản lý dự án';
+                                slotData?.interviewer_name || app.Interviewer?.name || app.interviewer_name || 'Ban quản lý dự án';
+                              const interviewerLabel = (
+                                <InterviewerHoverName
+                                  name={interviewerName}
+                                  title={slotData?.interviewer_title ?? app.Interviewer?.title}
+                                  email={slotData?.interviewer_email ?? app.Interviewer?.email}
+                                />
+                              );
 
                               const checkCandidateSlot = (timeStr) => {
                                 if (!pickDate || !timeStr) return { status: 'FREE' };
@@ -356,7 +400,7 @@ export default function MyApplicationsPage() {
                                           ✨ Bạn được quyền chủ động chọn ngày & khung giờ phỏng vấn!
                                         </p>
                                         <p className="text-slate-600 mt-0.5">
-                                          Người phỏng vấn: <strong>{interviewerName}</strong> · Thời lượng:{' '}
+                                          Người phỏng vấn: {interviewerLabel} · Thời lượng:{' '}
                                           <strong>{durationMin} phút</strong>
                                         </p>
                                       </div>
@@ -428,7 +472,7 @@ export default function MyApplicationsPage() {
                                       <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
                                         <div>
                                           <p className="text-xs font-bold text-slate-900">
-                                            📅 Chọn khung giờ phỏng vấn với {interviewerName} ({durationMin} phút/ca)
+                                            📅 Chọn khung giờ phỏng vấn với {interviewerLabel} ({durationMin} phút/ca)
                                           </p>
                                           <p className="text-[11px] text-slate-500">
                                             Các khung giờ màu trắng là lịch trống. Khi bạn bấm chốt, hệ thống sẽ tự động xác nhận ngay lập tức!
@@ -498,6 +542,10 @@ export default function MyApplicationsPage() {
                                           {loadingSlots ? (
                                             <p className="text-xs text-slate-400 py-3 text-center">
                                               Đang tải lịch trống của người phỏng vấn...
+                                            </p>
+                                          ) : slotsError ? (
+                                            <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5">
+                                              {slotsError.response?.data?.message || 'Không tải được lịch trống của người phỏng vấn. Vui lòng thử lại sau.'}
                                             </p>
                                           ) : (
                                             <div className="space-y-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">

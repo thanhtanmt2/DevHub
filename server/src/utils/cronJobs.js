@@ -5,6 +5,7 @@ const { Op } = require('sequelize');
 const {
   Company, CandidateProfile, CandidateCv, Application, ProjectApplication, TaskSubmission, TaskAttachment, User, RefreshToken, JobPost, ProjectJob, Payment
 } = require('../models');
+const { sendInterviewReminders } = require('./interviewMailer');
 
 // File mới upload được giữ 1 giờ (người dùng up file mà chưa kịp bấm Lưu form thì không bị xóa nhầm)
 const GRACE_PERIOD_MS = 60 * 60 * 1000;
@@ -124,6 +125,16 @@ const startCronJobs = () => {
   // Kiểm tra và tự đóng tin hết hạn mỗi 5 phút + ngay khi khởi động
   cron.schedule('*/5 * * * *', autoCloseExpiredJobs);
   autoCloseExpiredJobs();
+  // Nhắc lịch phỏng vấn (người phỏng vấn + ứng viên) khoảng 1 tiếng trước giờ, kiểm tra mỗi 5 phút
+  cron.schedule('*/5 * * * *', runInterviewReminders);
+};
+
+const runInterviewReminders = async () => {
+  try {
+    await sendInterviewReminders();
+  } catch (error) {
+    console.error('[CRON] ❌ Lỗi khi gửi nhắc lịch phỏng vấn:', error);
+  }
 };
 
 module.exports = { startCronJobs, cleanupOrphanFiles, autoCloseExpiredJobs };

@@ -23,6 +23,8 @@ module.exports = (sequelize, DataTypes) => {
     interview_criteria_scores: { type: DataTypes.JSONB, allowNull: true },
     interview_feedback: { type: DataTypes.TEXT, allowNull: true },
     interview_evaluated_at: { type: DataTypes.DATE, allowNull: true },
+    // Đã gửi lời nhắc trước giờ phỏng vấn (đặt lại về null mỗi khi đổi giờ để nhắc lại theo giờ mới)
+    interview_reminder_sent_at: { type: DataTypes.DATE, allowNull: true },
     applied_at: { type: DataTypes.DATE, defaultValue: DataTypes.NOW },
   }, { 
     tableName: 'project_applications', 

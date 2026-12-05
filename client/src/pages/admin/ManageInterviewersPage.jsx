@@ -8,17 +8,22 @@ import Icon from '@/components/common/Icon';
 import PageBanner from '@/components/common/PageBanner';
 import { useConfirm } from '@/components/common/ConfirmDialog';
 import { INTERVIEW_CRITERIA, INTERVIEW_RESULT_META } from '@/utils/applicationStatus';
+import { awaitingScore, groupInterviews, matchInterviewSearch } from '@/utils/interviewSchedule';
+
+const EMAIL_RE = /^[^s@]+@[^s@]+.[^s@]+$/;
 
 export default function ManageInterviewersPage() {
   const navigate = useNavigate();
   const confirm = useConfirm();
   const qc = useQueryClient();
 
-  const [newForm, setNewForm] = useState({ name: '', title: '', default_meet_url: '' });
+  const [newForm, setNewForm] = useState({ name: '', title: '', email: '', default_meet_url: '' });
   const [editingId, setEditingId] = useState(null);
-  const [editForm, setEditForm] = useState({ name: '', title: '', default_meet_url: '' });
+  const [editForm, setEditForm] = useState({ name: '', title: '', email: '', default_meet_url: '' });
   const [filterInterviewerId, setFilterInterviewerId] = useState('ALL');
   const [evalFilter, setEvalFilter] = useState('ALL'); // 'ALL' | 'PENDING_EVAL' | 'EVALUATED'
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showPast, setShowPast] = useState(false); // nhóm "Đã qua" thu gọn mặc định
   const [showCriteriaInfo, setShowCriteriaInfo] = useState(false);
 
   useEffect(() => {
@@ -39,7 +44,7 @@ export default function ManageInterviewersPage() {
     onSuccess: (res) => {
       toast.success(res.data?.message || 'Đã thêm người phỏng vấn');
       qc.invalidateQueries({ queryKey: ['admin-interviews'] });
-      setNewForm({ name: '', title: '', default_meet_url: '' });
+      setNewForm({ name: '', title: '', email: '', default_meet_url: '' });
     },
     onError: (err) => toast.error(err.response?.data?.message || 'Không thể thêm người phỏng vấn'),
   });
@@ -76,6 +81,9 @@ export default function ManageInterviewersPage() {
   const handleCreate = (e) => {
     e.preventDefault();
     if (!newForm.name.trim()) return toast.error('Vui lòng nhập tên người phỏng vấn');
+    if (!EMAIL_RE.test(newForm.email.trim())) {
+      return toast.error('Vui lòng nhập email hợp lệ của người phỏng vấn (dùng để báo lịch và nhắc trước giờ)');
+    }
     createMutation.mutate(newForm);
   };
 
@@ -91,7 +99,6 @@ export default function ManageInterviewersPage() {
   };
 
   const filteredInterviews = allInterviews.filter((i) => {
-    if (!i.interview_time) return false;
     if (filterInterviewerId !== 'ALL') {
       const person = interviewers.find((p) => p.id === filterInterviewerId);
       if (!person) return false;
@@ -101,10 +108,12 @@ export default function ManageInterviewersPage() {
         (i.interviewer_name || '').trim().toLowerCase() === person.name.trim().toLowerCase();
       if (!matchId && !matchName) return false;
     }
-    if (evalFilter === 'PENDING_EVAL' && i.interview_result) return false;
+    if (evalFilter === 'PENDING_EVAL' && !awaitingScore(i)) return false;
     if (evalFilter === 'EVALUATED' && !i.interview_result) return false;
-    return true;
+    return matchInterviewSearch(i, searchQuery);
   });
+  const interviewGroups = groupInterviews(filteredInterviews);
+  const isSearching = searchQuery.trim() !== '';
 
   return (
     <div className="min-h-screen bg-slate-50 py-6 px-4 sm:px-6 lg:px-8">
@@ -189,7 +198,7 @@ export default function ManageInterviewersPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-            <div className="md:col-span-4">
+            <div className="md:col-span-3">
               <label className="block text-xs font-medium text-gray-700 mb-1">
                 Tên đại diện người phỏng vấn *
               </label>
@@ -204,6 +213,19 @@ export default function ManageInterviewersPage() {
             </div>
             <div className="md:col-span-3">
               <label className="block text-xs font-medium text-gray-700 mb-1">
+                Email nhận lịch & nhắc giờ *
+              </label>
+              <input
+                type="email"
+                className="input-field text-sm bg-white"
+                placeholder="VD: nguyenvana@congty.vn"
+                value={newForm.email}
+                onChange={(e) => setNewForm({ ...newForm, email: e.target.value })}
+                required
+              />
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-xs font-medium text-gray-700 mb-1">
                 Chức danh / Chuyên môn
               </label>
               <input
@@ -214,9 +236,9 @@ export default function ManageInterviewersPage() {
                 onChange={(e) => setNewForm({ ...newForm, title: e.target.value })}
               />
             </div>
-            <div className="md:col-span-3">
+            <div className="md:col-span-2">
               <label className="block text-xs font-medium text-gray-700 mb-1">
-                Link Google Meet cố định (tùy chọn)
+                Link Meet cố định (tùy chọn)
               </label>
               <input
                 type="url"
@@ -229,7 +251,7 @@ export default function ManageInterviewersPage() {
             <div className="md:col-span-2">
               <button
                 type="submit"
-                disabled={createMutation.isPending || !newForm.name.trim()}
+                disabled={createMutation.isPending || !newForm.name.trim() || !newForm.email.trim()}
                 className="btn-primary w-full py-2.5 text-sm font-semibold"
               >
                 {createMutation.isPending ? 'Đang tạo...' : '+ Thêm mới'}
@@ -278,6 +300,13 @@ export default function ManageInterviewersPage() {
                         new Date(i.interview_time).getTime() >= Date.now() - 3600000
                     ).length;
                     const evaluatedCount = personInterviews.filter((i) => !!i.interview_result).length;
+                    // Ca đã qua giờ mà vẫn chưa có kết quả: cần nhắc người phỏng vấn chấm
+                    const overdueCount = personInterviews.filter(
+                      (i) =>
+                        i.interview_time &&
+                        new Date(i.interview_time).getTime() < Date.now() &&
+                        awaitingScore(i)
+                    ).length;
                     const isFiltered = filterInterviewerId === person.id;
                     const shareUrl = person.share_token
                       ? `${window.location.origin}/interviewer-portal/${person.share_token}`
@@ -314,6 +343,18 @@ export default function ManageInterviewersPage() {
                             </div>
                             <div className="sm:col-span-2">
                               <label className="block text-xs font-medium text-gray-600 mb-1">
+                                Email nhận lịch & nhắc giờ *
+                              </label>
+                              <input
+                                type="email"
+                                className="input-field text-sm bg-white"
+                                placeholder="Email người phỏng vấn *"
+                                value={editForm.email}
+                                onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                              />
+                            </div>
+                            <div className="sm:col-span-2">
+                              <label className="block text-xs font-medium text-gray-600 mb-1">
                                 Link Google Meet cố định
                               </label>
                               <input
@@ -336,7 +377,13 @@ export default function ManageInterviewersPage() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => updateMutation.mutate({ id: person.id, data: editForm })}
+                              onClick={() => {
+                                if (!EMAIL_RE.test(editForm.email.trim())) {
+                                  toast.error('Vui lòng nhập email hợp lệ của người phỏng vấn');
+                                  return;
+                                }
+                                updateMutation.mutate({ id: person.id, data: editForm });
+                              }}
                               disabled={updateMutation.isPending}
                               className="px-4 py-1.5 rounded-lg text-xs bg-primary-600 hover:bg-primary-700 text-white font-semibold"
                             >
@@ -377,12 +424,33 @@ export default function ManageInterviewersPage() {
                               >
                                 {upcomingCount > 0 ? `${upcomingCount} ca sắp tới` : 'Đang rảnh'}
                               </span>
+                              {overdueCount > 0 && (
+                                <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                                  {overdueCount} ca chưa chấm
+                                </span>
+                              )}
                               {evaluatedCount > 0 && (
                                 <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold bg-primary-50 text-primary-700 border border-primary-200">
                                   Đã chấm {evaluatedCount} UV
                                 </span>
                               )}
                             </div>
+                            {person.email ? (
+                              <p className="text-xs text-gray-500 truncate mt-1">
+                                Email:{' '}
+                                <a
+                                  href={`mailto:${person.email}`}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="text-primary-700 hover:underline"
+                                >
+                                  {person.email}
+                                </a>
+                              </p>
+                            ) : (
+                              <p className="text-xs text-amber-700 mt-1">
+                                Chưa có email: người này sẽ không nhận được email báo lịch và nhắc giờ. Bấm “Sửa” để bổ sung.
+                              </p>
+                            )}
                             {person.default_meet_url && (
                               <p className="text-xs text-gray-500 truncate mt-1">
                                 Meet mặc định:{' '}
@@ -409,6 +477,7 @@ export default function ManageInterviewersPage() {
                                 setEditForm({
                                   name: person.name || '',
                                   title: person.title || '',
+                                  email: person.email || '',
                                   default_meet_url: person.default_meet_url || '',
                                 });
                               }}
@@ -507,7 +576,7 @@ export default function ManageInterviewersPage() {
                 <h3 className="text-sm font-bold uppercase tracking-wider text-gray-700">
                   Lịch phỏng vấn & Kết quả ({filteredInterviews.length})
                 </h3>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {[
                     { id: 'ALL', label: 'Tất cả' },
                     { id: 'PENDING_EVAL', label: 'Chờ kết quả PV' },
@@ -529,168 +598,229 @@ export default function ManageInterviewersPage() {
                 </div>
               </div>
 
+              <div className="relative">
+                <Icon
+                  name="search"
+                  className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                />
+                <input
+                  type="text"
+                  className="input-field !pl-9 text-sm bg-white"
+                  placeholder="Tìm theo tên / email ứng viên, vị trí, dự án, người phỏng vấn..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
+
               {filteredInterviews.length === 0 ? (
                 <div className="card text-center py-12 text-gray-400 text-sm">
                   Chưa có lịch phỏng vấn nào khớp bộ lọc hiện tại.
                 </div>
               ) : (
-                <div className="space-y-3">
-                  {filteredInterviews.map((item) => {
-                    const cand = item.CandidateProfile?.User;
-                    const job = item.ProjectJob;
-                    const project = job?.Project;
-                    const interviewerName =
-                      item.Interviewer?.name || item.interviewer_name || 'Chưa phân công';
-                    const duration = item.interview_duration || 30;
-                    const startDate = new Date(item.interview_time);
-                    const evalMeta = item.interview_result
-                      ? INTERVIEW_RESULT_META[item.interview_result]
-                      : null;
-
+                <div className="space-y-5">
+                  {interviewGroups.map((group) => {
+                    // Nhóm "Đã qua" thu gọn mặc định khi còn ca sắp tới (cho đỡ dài); đang tìm kiếm hoặc chỉ có ca đã qua thì mở hết
+                    const canCollapse =
+                      group.key === 'PAST' && !isSearching && interviewGroups.length > 1;
+                    const collapsed = canCollapse && !showPast;
+                    const pastPending =
+                      group.key === 'PAST' ? group.items.filter(awaitingScore).length : 0;
                     return (
-                      <div
-                        key={item.id}
-                        className="card p-4 border border-gray-200 hover:border-gray-300 space-y-3"
-                      >
-                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                          <div className="space-y-1 min-w-0 flex-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="px-2.5 py-0.5 rounded-lg bg-sky-50 border border-sky-200 text-sky-800 text-xs font-bold">
-                                {startDate.toLocaleString('vi-VN', {
-                                  weekday: 'short',
-                                  day: '2-digit',
-                                  month: '2-digit',
-                                  year: 'numeric',
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}{' '}
-                                ({duration}p)
+                      <section key={group.key} className="space-y-2.5">
+                        <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-1.5">
+                          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                            {group.label} ({group.items.length})
+                            {pastPending > 0 && (
+                              <span className="ml-2 normal-case tracking-normal font-semibold text-amber-700">
+                                · {pastPending} ca chưa chấm kết quả
                               </span>
-                              <span className="text-xs font-semibold text-gray-700 bg-gray-100 px-2 py-0.5 rounded-full">
-                                Người PV: {interviewerName}
-                              </span>
-                              {evalMeta ? (
-                                <span
-                                  className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${evalMeta.badgeCls}`}
-                                >
-                                  ★ {item.interview_score ? `${Number(item.interview_score).toFixed(1)}/10 · ` : ''}
-                                  {evalMeta.label}
-                                </span>
-                              ) : (
-                                <>
-                                  {item.interview_response === 'CONFIRMED' && (
-                                    <span className="text-xs font-semibold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
-                                      ✓ Ứng viên xác nhận
-                                    </span>
-                                  )}
-                                  {item.interview_response === 'RESCHEDULE_REQUESTED' && (
-                                    <span className="text-xs font-semibold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">
-                                      Xin đổi lịch
-                                    </span>
-                                  )}
-                                  {item.interview_response === 'PENDING' && (
-                                    <span className="text-xs font-medium bg-sky-100 text-sky-700 px-2 py-0.5 rounded-full">
-                                      Chờ ứng viên phản hồi
-                                    </span>
-                                  )}
-                                </>
-                              )}
-                            </div>
-
-                            <p className="text-sm font-bold text-gray-900">
-                              Ứng viên: {cand?.full_name || '—'}{' '}
-                              <span className="text-xs font-normal text-gray-500">
-                                ({cand?.email || ''})
-                              </span>
-                            </p>
-
-                            <p className="text-xs text-gray-600">
-                              Vị trí:{' '}
-                              {project?.id ? (
-                                <Link
-                                  to={`/admin/projects/${project.id}/jobs?job=${job.id}`}
-                                  className="font-semibold text-primary-700 hover:underline"
-                                >
-                                  {job?.title}
-                                </Link>
-                              ) : (
-                                <span className="font-semibold">{job?.title}</span>
-                              )}{' '}
-                              {project?.name && (
-                                <span className="text-gray-400">• Dự án: {project.name}</span>
-                              )}
-                            </p>
-
-                            {item.interview_response === 'RESCHEDULE_REQUESTED' &&
-                              item.candidate_reschedule_note && (
-                                <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-1 italic">
-                                  Lý do xin dời: “{item.candidate_reschedule_note}”
-                                </p>
-                              )}
-                          </div>
-
-                          <div className="flex sm:flex-col items-center sm:items-end gap-2 flex-shrink-0">
-                            {item.meet_url && (
-                              <a
-                                href={item.meet_url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white"
-                              >
-                                <Icon name="video" className="w-3.5 h-3.5" />
-                                Vào Google Meet ↗
-                              </a>
                             )}
-                            {item.Interviewer?.share_token && (
-                              <Link
-                                to={`/interviewer-portal/${item.Interviewer.share_token}?app=${item.id}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg bg-primary-50 hover:bg-primary-100 text-primary-700 border border-primary-200"
-                              >
-                                <Icon name="star" className="w-3.5 h-3.5" />
-                                {item.interview_result ? 'Xem / Sửa kết quả PV ↗' : 'Chấm kết quả PV ↗'}
-                              </Link>
-                            )}
-                            {project?.id && item.status !== 'ACCEPTED' && item.status !== 'REJECTED' && (
-                              <Link
-                                to={`/admin/projects/${project.id}/applications/${item.id}/interview`}
-                                className="inline-flex items-center gap-1 text-xs font-medium px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700"
-                              >
-                                <Icon name="calendar" className="w-3.5 h-3.5" />
-                                Đổi lịch phỏng vấn
-                              </Link>
-                            )}
-                          </div>
+                          </h4>
+                          {canCollapse && (
+                            <button
+                              type="button"
+                              onClick={() => setShowPast((v) => !v)}
+                              className="text-xs font-semibold text-primary-700 hover:underline"
+                            >
+                              {showPast ? 'Thu gọn' : 'Xem các ca đã qua'}
+                            </button>
+                          )}
                         </div>
+                        {!collapsed && (
+                          <div className="space-y-3">
+                            {group.items.map((item) => {
+                              const cand = item.CandidateProfile?.User;
+                              const job = item.ProjectJob;
+                              const project = job?.Project;
+                              const interviewerName =
+                                item.Interviewer?.name || item.interviewer_name || 'Chưa phân công';
+                              const duration = item.interview_duration || 30;
+                              const startDate = item.interview_time ? new Date(item.interview_time) : null;
+                              const isOverdueScore =
+                                group.key === 'PAST' && awaitingScore(item);
+                              const evalMeta = item.interview_result
+                                ? INTERVIEW_RESULT_META[item.interview_result]
+                                : null;
 
-                        {/* Hiển thị chi tiết kết quả đánh giá của người phỏng vấn nếu đã chấm */}
-                        {item.interview_result && (
-                          <div className="pt-2.5 border-t border-slate-100 bg-slate-50/80 rounded-xl p-3 text-xs space-y-2">
-                            {item.interview_criteria_scores && (
-                              <div className="flex flex-wrap gap-1.5">
-                                {INTERVIEW_CRITERIA.map((c) => {
-                                  const sc = item.interview_criteria_scores[c.key];
-                                  if (sc === undefined) return null;
-                                  return (
-                                    <span
-                                      key={c.key}
-                                      className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700"
-                                    >
-                                      {c.label}: <strong className="text-primary-700">{sc}/10</strong>
-                                    </span>
-                                  );
-                                })}
-                              </div>
-                            )}
-                            {item.interview_feedback && (
-                              <p className="text-slate-700 italic">
-                                Nhận xét của {interviewerName}: “{item.interview_feedback}”
-                              </p>
-                            )}
+                              return (
+                                <div
+                                  key={item.id}
+                                  className="card p-4 border border-gray-200 hover:border-gray-300 space-y-3"
+                                >
+                                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                                    <div className="space-y-1 min-w-0 flex-1">
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        {startDate ? (
+                                          <span className="px-2.5 py-0.5 rounded-lg bg-sky-50 border border-sky-200 text-sky-800 text-xs font-bold">
+                                            {startDate.toLocaleString('vi-VN', {
+                                              weekday: 'short',
+                                              day: '2-digit',
+                                              month: '2-digit',
+                                              year: 'numeric',
+                                              hour: '2-digit',
+                                              minute: '2-digit',
+                                            })}{' '}
+                                            ({duration}p)
+                                          </span>
+                                        ) : (
+                                          <span className="px-2.5 py-0.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
+                                            Ứng viên đang chọn giờ ({duration}p)
+                                          </span>
+                                        )}
+                                        <span className="text-xs font-semibold text-gray-700 bg-gray-100 px-2 py-0.5 rounded-full">
+                                          Người PV: {interviewerName}
+                                        </span>
+                                        {evalMeta ? (
+                                          <span
+                                            className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${evalMeta.badgeCls}`}
+                                          >
+                                            ★ {item.interview_score ? `${Number(item.interview_score).toFixed(1)}/10 · ` : ''}
+                                            {evalMeta.label}
+                                          </span>
+                                        ) : isOverdueScore ? (
+                                          <span className="text-xs font-semibold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">
+                                            Đã qua giờ · chưa chấm kết quả
+                                          </span>
+                                        ) : (
+                                          <>
+                                            {item.interview_response === 'CONFIRMED' && (
+                                              <span className="text-xs font-semibold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
+                                                ✓ Ứng viên xác nhận
+                                              </span>
+                                            )}
+                                            {item.interview_response === 'RESCHEDULE_REQUESTED' && (
+                                              <span className="text-xs font-semibold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">
+                                                Xin đổi lịch
+                                              </span>
+                                            )}
+                                            {item.interview_response === 'PENDING' && (
+                                              <span className="text-xs font-medium bg-sky-100 text-sky-700 px-2 py-0.5 rounded-full">
+                                                Chờ ứng viên phản hồi
+                                              </span>
+                                            )}
+                                          </>
+                                        )}
+                                      </div>
+
+                                      <p className="text-sm font-bold text-gray-900">
+                                        Ứng viên: {cand?.full_name || '—'}{' '}
+                                        <span className="text-xs font-normal text-gray-500">
+                                          ({cand?.email || ''})
+                                        </span>
+                                      </p>
+
+                                      <p className="text-xs text-gray-600">
+                                        Vị trí:{' '}
+                                        {project?.id ? (
+                                          <Link
+                                            to={`/admin/projects/${project.id}/jobs?job=${job.id}`}
+                                            className="font-semibold text-primary-700 hover:underline"
+                                          >
+                                            {job?.title}
+                                          </Link>
+                                        ) : (
+                                          <span className="font-semibold">{job?.title}</span>
+                                        )}{' '}
+                                        {project?.name && (
+                                          <span className="text-gray-400">• Dự án: {project.name}</span>
+                                        )}
+                                      </p>
+
+                                      {item.interview_response === 'RESCHEDULE_REQUESTED' &&
+                                        item.candidate_reschedule_note && (
+                                          <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-1 italic">
+                                            Lý do xin dời: “{item.candidate_reschedule_note}”
+                                          </p>
+                                        )}
+                                    </div>
+
+                                    <div className="flex sm:flex-col items-center sm:items-end gap-2 flex-shrink-0">
+                                      {item.meet_url && (
+                                        <a
+                                          href={item.meet_url}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white"
+                                        >
+                                          <Icon name="video" className="w-3.5 h-3.5" />
+                                          Vào Google Meet ↗
+                                        </a>
+                                      )}
+                                      {item.Interviewer?.share_token && (
+                                        <Link
+                                          to={`/interviewer-portal/${item.Interviewer.share_token}?app=${item.id}`}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg bg-primary-50 hover:bg-primary-100 text-primary-700 border border-primary-200"
+                                        >
+                                          <Icon name="star" className="w-3.5 h-3.5" />
+                                          {item.interview_result ? 'Xem / Sửa kết quả PV ↗' : 'Chấm kết quả PV ↗'}
+                                        </Link>
+                                      )}
+                                      {project?.id && item.status !== 'ACCEPTED' && item.status !== 'REJECTED' && (
+                                        <Link
+                                          to={`/admin/projects/${project.id}/applications/${item.id}/interview`}
+                                          className="inline-flex items-center gap-1 text-xs font-medium px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700"
+                                        >
+                                          <Icon name="calendar" className="w-3.5 h-3.5" />
+                                          Đổi lịch phỏng vấn
+                                        </Link>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  {/* Hiển thị chi tiết kết quả đánh giá của người phỏng vấn nếu đã chấm */}
+                                  {item.interview_result && (
+                                    <div className="pt-2.5 border-t border-slate-100 bg-slate-50/80 rounded-xl p-3 text-xs space-y-2">
+                                      {item.interview_criteria_scores && (
+                                        <div className="flex flex-wrap gap-1.5">
+                                          {INTERVIEW_CRITERIA.map((c) => {
+                                            const sc = item.interview_criteria_scores[c.key];
+                                            if (sc === undefined) return null;
+                                            return (
+                                              <span
+                                                key={c.key}
+                                                className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700"
+                                              >
+                                                {c.label}: <strong className="text-primary-700">{sc}/10</strong>
+                                              </span>
+                                            );
+                                          })}
+                                        </div>
+                                      )}
+                                      {item.interview_feedback && (
+                                        <p className="text-slate-700 italic">
+                                          Nhận xét của {interviewerName}: “{item.interview_feedback}”
+                                        </p>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
                           </div>
                         )}
-                      </div>
+                      </section>
                     );
                   })}
                 </div>

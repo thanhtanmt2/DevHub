@@ -1,4 +1,6 @@
 require('dotenv').config();
+// Giờ trong email / thông báo do máy chủ định dạng: máy chủ Railway mặc định chạy giờ UTC (lệch 7 tiếng) nên đặt giờ Việt Nam
+process.env.TZ = process.env.TZ || 'Asia/Ho_Chi_Minh';
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -133,6 +135,8 @@ const startServer = async () => {
         ADD COLUMN IF NOT EXISTS interview_feedback TEXT,
         ADD COLUMN IF NOT EXISTS interview_evaluated_at TIMESTAMP WITH TIME ZONE;`,
       `ALTER TABLE payments ADD COLUMN IF NOT EXISTS proof_image_url VARCHAR(500);`,
+      `ALTER TABLE interviewers ADD COLUMN IF NOT EXISTS email VARCHAR(255);`,
+      `ALTER TABLE project_applications ADD COLUMN IF NOT EXISTS interview_reminder_sent_at TIMESTAMP WITH TIME ZONE;`,
     ];
     for (const sql of schemaPatches) {
       try {

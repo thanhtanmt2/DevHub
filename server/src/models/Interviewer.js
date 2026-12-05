@@ -15,6 +15,11 @@ module.exports = (sequelize, DataTypes) => {
       type: DataTypes.STRING(150),
       allowNull: true,
     },
+    // Email nhận thông báo xếp lịch và nhắc trước giờ phỏng vấn; ứng viên rê chuột vào tên người phỏng vấn cũng thấy
+    email: {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+    },
     default_meet_url: {
       type: DataTypes.STRING(500),
       allowNull: true,

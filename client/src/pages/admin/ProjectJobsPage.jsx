@@ -124,6 +124,11 @@ export default function ProjectJobsPage() {
 
   const handleChangeAppStatus = async (app, nextStatus) => {
     if (nextStatus === app.status) return;
+    // "Mời phỏng vấn" chỉ có được sau khi đặt lịch (chọn người phỏng vấn, link họp, giờ) → mở thẳng trang đặt lịch
+    if (nextStatus === 'INTERVIEW') {
+      navigate(`/admin/projects/${projectId}/applications/${app.id}/interview`);
+      return;
+    }
     const candidateName = app.CandidateProfile?.User?.full_name || 'ứng viên';
     if (nextStatus === 'ACCEPTED') {
       const ok = await confirm({
@@ -1177,7 +1182,9 @@ export default function ProjectJobsPage() {
                                 Chờ duyệt
                               </option>
                               <option value="REVIEWING">Đang xét duyệt</option>
-                              <option value="INTERVIEW">Mời phỏng vấn</option>
+                              <option value="INTERVIEW">
+                                {app.status === 'INTERVIEW' ? 'Mời phỏng vấn' : 'Mời phỏng vấn (mở trang đặt lịch)'}
+                              </option>
                               <option value="ACCEPTED">Duyệt vào Workspace</option>
                               <option value="REJECTED">Từ chối</option>
                             </select>

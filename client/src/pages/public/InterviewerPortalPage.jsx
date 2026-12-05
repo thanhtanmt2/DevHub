@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { projectJobApi } from '@/api/projectJobApi';
@@ -9,12 +9,14 @@ import Avatar from '@/components/common/Avatar';
 import PageBanner from '@/components/common/PageBanner';
 import { SkillTag } from '@/components/common/Badges';
 import { useConfirm } from '@/components/common/ConfirmDialog';
+import { useAuth } from '@/contexts/AuthContext';
 import {
   INTERVIEW_CRITERIA,
   INTERVIEW_RESULT_META,
   PROJECT_APPLICATION_STATUS,
 } from '@/utils/applicationStatus';
 import { EXPERIENCE_LABELS, formatDate, formatMoney } from '@/utils/jobMeta';
+import { awaitingScore, groupInterviews, matchInterviewSearch } from '@/utils/interviewSchedule';
 
 const DEFAULT_CRITERIA_SCORES = {
   technical: 7,
@@ -32,15 +34,19 @@ function getScoreGrade(avg) {
   return { label: 'Chưa đạt', cls: 'bg-rose-50 text-rose-700 border-rose-200' };
 }
 
-// Ca còn chờ người phỏng vấn chấm: chưa có kết luận và Admin cũng chưa nhận / loại hồ sơ
-// (hồ sơ đã có quyết định thì không tính là "chờ chấm" nữa)
-const awaitingScore = (app) => !app.interview_result && !['ACCEPTED', 'REJECTED'].includes(app.status);
-
 export default function InterviewerPortalPage() {
   const { token } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const qc = useQueryClient();
   const confirm = useConfirm();
+  const navigate = useNavigate();
+  const { user, isAdmin } = useAuth();
+  // Trang này không có thanh điều hướng và thường được mở ở tab mới: Admin về trang quản lý người phỏng vấn,
+  // người phỏng vấn bên ngoài (không đăng nhập) về trang chủ
+  const exitLink = user && isAdmin()
+    ? { to: '/admin/projects/interviewers', label: 'Về trang quản lý' }
+    : { to: '/', label: 'Về trang chủ DevHub' };
+  const canGoBack = window.history.length > 1;
 
   const [filterTab, setFilterTab] = useState('ALL'); // 'ALL' | 'PENDING_EVAL' | 'EVALUATED'
   const [searchQuery, setSearchQuery] = useState('');
@@ -56,6 +62,7 @@ export default function InterviewerPortalPage() {
     queryFn: () => projectJobApi.getInterviewerPortal(token),
     enabled: !!token,
     retry: false,
+    refetchInterval: 30000, // để mở trang vẫn thấy ca mới / ứng viên vừa xác nhận hoặc xin dời lịch
   });
 
   const portalData = portalRes?.data?.data;
@@ -69,10 +76,15 @@ export default function InterviewerPortalPage() {
       : 'Cổng Đánh giá Phỏng vấn | DevHub';
   }, [interviewer?.name]);
 
-  const selectedAppId = searchParams.get('app') || applications[0]?.id || '';
+  // Thứ tự hiển thị: hôm nay → chờ ứng viên chọn giờ → sắp tới → đã qua; mở trang thì chọn sẵn ca gần nhất
+  const orderedApps = useMemo(
+    () => groupInterviews(applications).flatMap((g) => g.items),
+    [applications]
+  );
+  const selectedAppId = searchParams.get('app') || orderedApps[0]?.id || '';
   const selectedApp = useMemo(
-    () => applications.find((a) => a.id === selectedAppId) || applications[0] || null,
-    [applications, selectedAppId]
+    () => applications.find((a) => a.id === selectedAppId) || orderedApps[0] || null,
+    [applications, orderedApps, selectedAppId]
   );
 
   // Đồng bộ form chấm điểm khi chuyển sang ứng viên khác
@@ -122,23 +134,16 @@ export default function InterviewerPortalPage() {
     return Math.round((sum / vals.length) * 10) / 10;
   }, [scores, criteriaList]);
 
-  const filteredApps = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return applications.filter((app) => {
-      if (filterTab === 'PENDING_EVAL' && !awaitingScore(app)) return false;
-      if (filterTab === 'EVALUATED' && !app.interview_result) return false;
-      if (q) {
-        const candName = app.CandidateProfile?.User?.full_name?.toLowerCase() || '';
-        const candEmail = app.CandidateProfile?.User?.email?.toLowerCase() || '';
-        const jobTitle = app.ProjectJob?.title?.toLowerCase() || '';
-        const projName = app.ProjectJob?.Project?.name?.toLowerCase() || '';
-        if (!candName.includes(q) && !candEmail.includes(q) && !jobTitle.includes(q) && !projName.includes(q)) {
-          return false;
-        }
-      }
-      return true;
-    });
-  }, [applications, filterTab, searchQuery]);
+  const filteredApps = useMemo(
+    () =>
+      applications.filter((app) => {
+        if (filterTab === 'PENDING_EVAL' && !awaitingScore(app)) return false;
+        if (filterTab === 'EVALUATED' && !app.interview_result) return false;
+        return matchInterviewSearch(app, searchQuery);
+      }),
+    [applications, filterTab, searchQuery]
+  );
+  const appGroups = useMemo(() => groupInterviews(filteredApps), [filteredApps]);
 
   const stats = useMemo(() => {
     const total = applications.length;
@@ -201,6 +206,10 @@ export default function InterviewerPortalPage() {
             {error?.response?.data?.message ||
               'Vui lòng liên hệ Quản trị viên dự án để nhận lại đường dẫn phỏng vấn mới nhất.'}
           </p>
+          <Link to={exitLink.to} className="btn-primary inline-flex items-center gap-1.5 mt-5">
+            <Icon name={exitLink.to === '/' ? 'home' : 'users'} className="w-4 h-4" />
+            {exitLink.label}
+          </Link>
         </div>
       </div>
     );
@@ -217,6 +226,24 @@ export default function InterviewerPortalPage() {
           subtitle={`${interviewer.title || 'Người phỏng vấn dự án'} · Tổng ${stats.total} ca phỏng vấn · ${stats.pending} chờ chấm kết quả · ${stats.evaluated} đã hoàn thành`}
         >
           <div className="flex flex-wrap items-center gap-2">
+            {canGoBack && (
+              <button
+                type="button"
+                onClick={() => navigate(-1)}
+                className="btn-glass inline-flex items-center gap-1.5"
+              >
+                <Icon name="chevronLeft" className="w-4 h-4" />
+                Quay lại
+              </button>
+            )}
+            <Link
+              to={exitLink.to}
+              title={exitLink.to === '/' ? 'Về trang chủ DevHub' : 'Về trang quản lý người phỏng vấn'}
+              className="btn-glass inline-flex items-center gap-1.5"
+            >
+              <Icon name={exitLink.to === '/' ? 'home' : 'users'} className="w-4 h-4" />
+              {exitLink.label}
+            </Link>
             {interviewer.default_meet_url && (
               <a
                 href={interviewer.default_meet_url}
@@ -288,96 +315,109 @@ export default function InterviewerPortalPage() {
                     Không có ứng viên nào khớp bộ lọc.
                   </div>
                 ) : (
-                  filteredApps.map((app) => {
-                    const isSelected = selectedApp?.id === app.id;
-                    const cand = app.CandidateProfile?.User;
-                    const job = app.ProjectJob;
-                    const proj = job?.Project;
-                    const stTime = app.interview_time ? new Date(app.interview_time) : null;
-                    const evalMeta = app.interview_result
-                      ? INTERVIEW_RESULT_META[app.interview_result]
-                      : null;
+                  appGroups.map((group) => (
+                    <div key={group.key} className="space-y-2">
+                      <p className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur px-1 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        {group.label} ({group.items.length})
+                      </p>
+                      {group.items.map((app) => {
+                        const isSelected = selectedApp?.id === app.id;
+                        const cand = app.CandidateProfile?.User;
+                        const job = app.ProjectJob;
+                        const proj = job?.Project;
+                        const stTime = app.interview_time ? new Date(app.interview_time) : null;
+                        const evalMeta = app.interview_result
+                          ? INTERVIEW_RESULT_META[app.interview_result]
+                          : null;
 
-                    return (
-                      <button
-                        key={app.id}
-                        type="button"
-                        onClick={() => setSelectedAppId(app.id)}
-                        className={`w-full text-left rounded-2xl border p-3.5 transition-all ${
-                          isSelected
-                            ? 'bg-primary-50/80 border-primary-600 ring-2 ring-primary-200 shadow-sm'
-                            : 'bg-white border-slate-200 hover:border-primary-300 hover:shadow-sm'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <Avatar
-                              name={cand?.full_name || 'Ứng viên'}
-                              src={app.CandidateProfile?.avatar_url}
-                              size="sm"
-                            />
-                            <div className="min-w-0">
-                              <p
-                                className={`font-bold text-sm truncate ${
-                                  isSelected ? 'text-primary-900' : 'text-slate-900'
-                                }`}
-                              >
-                                {cand?.full_name || 'Ứng viên'}
-                              </p>
-                              <p className="text-xs text-slate-500 truncate">
-                                {job?.title || 'Vị trí dự án'}
-                              </p>
+                        return (
+                          <button
+                            key={app.id}
+                            type="button"
+                            onClick={() => setSelectedAppId(app.id)}
+                            className={`w-full text-left rounded-2xl border p-3.5 transition-all ${
+                              isSelected
+                                ? 'bg-primary-50/80 border-primary-600 ring-2 ring-primary-200 shadow-sm'
+                                : 'bg-white border-slate-200 hover:border-primary-300 hover:shadow-sm'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <Avatar
+                                  name={cand?.full_name || 'Ứng viên'}
+                                  src={app.CandidateProfile?.avatar_url}
+                                  size="sm"
+                                />
+                                <div className="min-w-0">
+                                  <p
+                                    className={`font-bold text-sm truncate ${
+                                      isSelected ? 'text-primary-900' : 'text-slate-900'
+                                    }`}
+                                  >
+                                    {cand?.full_name || 'Ứng viên'}
+                                  </p>
+                                  <p className="text-xs text-slate-500 truncate">
+                                    {job?.title || 'Vị trí dự án'}
+                                  </p>
+                                </div>
+                              </div>
+
+                              {evalMeta ? (
+                                <span
+                                  className={`text-[11px] font-bold px-2 py-0.5 rounded-full flex-shrink-0 ${evalMeta.badgeCls}`}
+                                >
+                                  {app.interview_score ? `${Number(app.interview_score).toFixed(1)}đ · ` : ''}
+                                  {evalMeta.shortLabel}
+                                </span>
+                              ) : awaitingScore(app) ? (
+                                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 flex-shrink-0">
+                                  Chưa chấm
+                                </span>
+                              ) : (
+                                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 flex-shrink-0">
+                                  {app.status === 'ACCEPTED' ? 'Đã nhận vào dự án' : 'Đã loại'}
+                                </span>
+                              )}
                             </div>
-                          </div>
 
-                          {evalMeta ? (
-                            <span
-                              className={`text-[11px] font-bold px-2 py-0.5 rounded-full flex-shrink-0 ${evalMeta.badgeCls}`}
-                            >
-                              {app.interview_score ? `${Number(app.interview_score).toFixed(1)}đ · ` : ''}
-                              {evalMeta.shortLabel}
-                            </span>
-                          ) : awaitingScore(app) ? (
-                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 flex-shrink-0">
-                              Chưa chấm
-                            </span>
-                          ) : (
-                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 flex-shrink-0">
-                              {app.status === 'ACCEPTED' ? 'Đã nhận vào dự án' : 'Đã loại'}
-                            </span>
-                          )}
-                        </div>
-
-                        {proj?.name && (
-                          <p className="text-[11px] text-slate-500 mt-1.5 truncate">
-                            Dự án: <strong className="text-slate-700">{proj.name}</strong>
-                          </p>
-                        )}
-
-                        {stTime && (
-                          <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px]">
-                            <span className="text-sky-800 font-semibold inline-flex items-center gap-1">
-                              <Icon name="calendar" className="w-3.5 h-3.5 text-sky-600" />
-                              {stTime.toLocaleString('vi-VN', {
-                                day: '2-digit',
-                                month: '2-digit',
-                                year: 'numeric',
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}{' '}
-                              ({app.interview_duration || 30}p)
-                            </span>
-                            {app.interview_response === 'CONFIRMED' && (
-                              <span className="text-emerald-700 font-semibold">✓ UV đã xác nhận</span>
+                            {proj?.name && (
+                              <p className="text-[11px] text-slate-500 mt-1.5 truncate">
+                                Dự án: <strong className="text-slate-700">{proj.name}</strong>
+                              </p>
                             )}
-                            {app.interview_response === 'RESCHEDULE_REQUESTED' && (
-                              <span className="text-amber-700 font-semibold">⚠ UV xin dời lịch</span>
+
+                            {stTime ? (
+                              <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px]">
+                                <span className="text-sky-800 font-semibold inline-flex items-center gap-1">
+                                  <Icon name="calendar" className="w-3.5 h-3.5 text-sky-600" />
+                                  {stTime.toLocaleString('vi-VN', {
+                                    weekday: 'short',
+                                    day: '2-digit',
+                                    month: '2-digit',
+                                    year: 'numeric',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })}{' '}
+                                  ({app.interview_duration || 30}p)
+                                </span>
+                                {app.interview_response === 'CONFIRMED' && (
+                                  <span className="text-emerald-700 font-semibold">✓ UV đã xác nhận</span>
+                                )}
+                                {app.interview_response === 'RESCHEDULE_REQUESTED' && (
+                                  <span className="text-amber-700 font-semibold">⚠ UV xin dời lịch</span>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="mt-2 pt-2 border-t border-slate-100 text-[11px] text-amber-700 font-semibold flex items-center gap-1">
+                                <Icon name="calendar" className="w-3.5 h-3.5" />
+                                Đang chờ ứng viên chọn giờ ({app.interview_duration || 30}p)
+                              </div>
                             )}
-                          </div>
-                        )}
-                      </button>
-                    );
-                  })
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))
                 )}
               </div>
             </aside>

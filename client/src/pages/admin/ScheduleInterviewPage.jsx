@@ -63,7 +63,7 @@ export default function ScheduleInterviewPage() {
   });
   const [sending, setSending] = useState(false);
   const [showQuickCreate, setShowQuickCreate] = useState(false);
-  const [newInterviewer, setNewInterviewer] = useState({ name: '', title: '', default_meet_url: '' });
+  const [newInterviewer, setNewInterviewer] = useState({ name: '', title: '', email: '', default_meet_url: '' });
   const [creatingInterviewer, setCreatingInterviewer] = useState(false);
 
   useEffect(() => {
@@ -111,6 +111,10 @@ export default function ScheduleInterviewPage() {
       toast.error('Vui lòng nhập tên người phỏng vấn');
       return;
     }
+    if (!/^[^s@]+@[^s@]+.[^s@]+$/.test(newInterviewer.email.trim())) {
+      toast.error('Vui lòng nhập email hợp lệ của người phỏng vấn (dùng để báo lịch và nhắc trước giờ)');
+      return;
+    }
     setCreatingInterviewer(true);
     try {
       const res = await projectJobApi.createInterviewer(newInterviewer);
@@ -123,7 +127,7 @@ export default function ScheduleInterviewPage() {
           meet_url: prev.meet_url || created.default_meet_url || '',
         }));
       }
-      setNewInterviewer({ name: '', title: '', default_meet_url: '' });
+      setNewInterviewer({ name: '', title: '', email: '', default_meet_url: '' });
       setShowQuickCreate(false);
       toast.success(`Đã tạo và chọn người phỏng vấn "${created?.name}"`);
     } catch (err) {
@@ -352,8 +356,15 @@ export default function ScheduleInterviewPage() {
                     onChange={(e) => setNewInterviewer({ ...newInterviewer, title: e.target.value })}
                   />
                   <input
+                    type="email"
+                    className="input-field text-sm bg-white"
+                    placeholder="Email người phỏng vấn * (nhận lịch & nhắc giờ)"
+                    value={newInterviewer.email}
+                    onChange={(e) => setNewInterviewer({ ...newInterviewer, email: e.target.value })}
+                  />
+                  <input
                     type="url"
-                    className="input-field text-sm bg-white sm:col-span-2"
+                    className="input-field text-sm bg-white"
                     placeholder="Link Google Meet mặc định của người này (tùy chọn)"
                     value={newInterviewer.default_meet_url}
                     onChange={(e) => setNewInterviewer({ ...newInterviewer, default_meet_url: e.target.value })}
@@ -369,7 +380,7 @@ export default function ScheduleInterviewPage() {
                   </button>
                   <button
                     type="button"
-                    disabled={creatingInterviewer || !newInterviewer.name.trim()}
+                    disabled={creatingInterviewer || !newInterviewer.name.trim() || !newInterviewer.email.trim()}
                     onClick={handleQuickCreateInterviewer}
                     className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-primary-600 hover:bg-primary-700 text-white disabled:opacity-50"
                   >
@@ -414,6 +425,11 @@ export default function ScheduleInterviewPage() {
                         </div>
                         {person.title && (
                           <p className="text-xs text-slate-500 truncate pl-5 mt-0.5">{person.title}</p>
+                        )}
+                        {person.email ? (
+                          <p className="text-[11px] text-slate-400 truncate pl-5">{person.email}</p>
+                        ) : (
+                          <p className="text-[11px] text-amber-700 truncate pl-5">Chưa có email · sẽ không được báo lịch</p>
                         )}
                       </div>
                       <span

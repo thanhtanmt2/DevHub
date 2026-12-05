@@ -13,6 +13,7 @@ const sendEmail = require('../utils/sendEmail');
 const { escapeHtml, safeHref } = require('../utils/escapeHtml');
 const { logActivity } = require('../utils/activityLogger');
 const { createNotification, notifyAdmins } = require('./notificationController');
+const { notifyInterviewer, isValidEmail, normalizeEmail } = require('../utils/interviewMailer');
 
 // Bộ 5 tiêu chí chuẩn đánh giá phỏng vấn ứng viên dự án IT (thang điểm 1–10)
 const INTERVIEW_CRITERIA = [
@@ -22,6 +23,7 @@ const INTERVIEW_CRITERIA = [
   { key: 'communication', label: 'Giao tiếp & Thái độ làm việc', desc: 'Khả năng trình bày, phối hợp nhóm (teamwork) và tinh thần trách nhiệm' },
   { key: 'culture_fit', label: 'Độ phù hợp với dự án', desc: 'Sự phù hợp với tiến độ, phạm vi công việc và cam kết thời gian' },
 ];
+const NO_INTERVIEWER_MESSAGE = 'Lịch phỏng vấn chưa được thiết lập đầy đủ (chưa có người phỏng vấn). Vui lòng chờ Ban quản lý dự án gửi lại lịch.';
 
 // Các trường vị trí dự án mà Admin được nhập
 const PROJECT_JOB_FIELDS = [
@@ -275,7 +277,9 @@ exports.getMyProjectApplications = async (req, res, next) => {
         {
           model: ProjectJob,
           include: [{ model: Project, attributes: ['id', 'name'] }]
-        }
+        },
+        // Ứng viên rê chuột vào tên người phỏng vấn để xem chức danh và email liên hệ
+        { model: Interviewer, attributes: ['id', 'name', 'title', 'email'] },
       ],
       order: [['applied_at', 'DESC']]
     });
@@ -530,13 +534,20 @@ async function applyProjectApplicationStatusChange(application, status, req) {
 // PUT /api/admin/project-applications/:id/status — Admin review application (auto-assign to Workspace on ACCEPTED)
 exports.adminUpdateProjectApplicationStatus = async (req, res, next) => {
   try {
-    const { status } = req.body; // ACCEPTED, REJECTED, REVIEWING, INTERVIEW
-    if (!['REVIEWING', 'ACCEPTED', 'REJECTED', 'INTERVIEW'].includes(status)) {
+    const { status } = req.body; // ACCEPTED, REJECTED, REVIEWING
+    // "Mời phỏng vấn" chỉ có được qua đặt lịch (POST .../schedule-interview): phải có người phỏng vấn, link họp và giờ
+    if (status === 'INTERVIEW') {
+      throw new AppError('Hãy đặt lịch phỏng vấn (chọn người phỏng vấn, link họp và thời gian) để mời ứng viên phỏng vấn', 400);
+    }
+    if (!['REVIEWING', 'ACCEPTED', 'REJECTED'].includes(status)) {
       throw new AppError('Trạng thái không hợp lệ', 400);
     }
 
     const application = await ProjectApplication.findByPk(req.params.id, {
-      include: [{ model: ProjectJob, include: [{ model: Project, attributes: ['id', 'name', 'status'] }] }],
+      include: [
+        { model: ProjectJob, include: [{ model: Project, attributes: ['id', 'name', 'status'] }] },
+        { model: CandidateProfile, attributes: ['id'], include: [{ model: User, attributes: ['id', 'full_name', 'email'] }] },
+      ],
     });
     if (!application) throw new AppError('Không tìm thấy hồ sơ ứng tuyển', 404);
     // Dự án đã kết thúc thì Workspace đã đóng: không nhận thêm ứng viên vào nữa
@@ -549,9 +560,22 @@ exports.adminUpdateProjectApplicationStatus = async (req, res, next) => {
       throw new AppError('Hồ sơ đã trúng tuyển nên không thể thay đổi trạng thái. Nếu muốn cho ứng viên rời dự án, hãy xóa ứng viên khỏi Workspace.', 400);
     }
 
+    // Ca phỏng vấn chưa diễn ra mà hồ sơ đã được quyết định / trả về xét duyệt: báo người phỏng vấn không cần tham gia
+    const cancelsUpcomingInterview =
+      application.status === 'INTERVIEW' &&
+      application.interviewer_id &&
+      !application.interview_result &&
+      (!application.interview_time || new Date(application.interview_time).getTime() > Date.now());
+    const scheduledInterviewerId = application.interviewer_id;
+
     await applyProjectApplicationStatusChange(application, status, req);
 
-    res.json({ 
+    if (cancelsUpcomingInterview) {
+      const interviewer = await Interviewer.findByPk(scheduledInterviewerId);
+      notifyInterviewer('CANCELLED', { interviewer, application });
+    }
+
+    res.json({
       success: true, 
       data: application, 
       message: status === 'ACCEPTED' 
@@ -667,6 +691,9 @@ exports.adminScheduleInterview = async (req, res, next) => {
     }
     const cleanInterviewer = interviewer.name;
     const durationMin = Math.min(180, Math.max(15, parseInt(interview_duration, 10) || 30));
+    // Người phỏng vấn cũ của ca này (nếu admin đổi người thì báo cho người cũ là không cần tham gia nữa)
+    const previousInterviewerId = application.status === 'INTERVIEW' ? application.interviewer_id : null;
+    const previousTime = application.interview_time;
 
     let hasPresetTime = Boolean(interview_time && !allow_self_schedule);
     let startMs = null;
@@ -701,8 +728,16 @@ exports.adminScheduleInterview = async (req, res, next) => {
       interview_responded_at: null,
       meet_url,
       interview_note: interview_note || null,
-      status: 'INTERVIEW'
+      status: 'INTERVIEW',
+      interview_reminder_sent_at: null, // giờ mới thì nhắc lại theo giờ mới
     });
+
+    // Báo cho người phỏng vấn qua email (gửi nền); đổi người thì báo người cũ ca đã chuyển đi
+    notifyInterviewer(hasPresetTime ? 'ASSIGNED_TIME' : 'ASSIGNED_SELF', { interviewer, application });
+    if (previousInterviewerId && previousInterviewerId !== interviewer.id) {
+      const previousInterviewer = await Interviewer.findByPk(previousInterviewerId);
+      notifyInterviewer('REASSIGNED_AWAY', { interviewer: previousInterviewer, application, time: previousTime });
+    }
 
     // Format date for email (nếu có đặt sẵn giờ)
     const dateObj = hasPresetTime ? new Date(interview_time) : null;
@@ -836,14 +871,18 @@ exports.adminScheduleInterview = async (req, res, next) => {
       });
     }
 
+    const interviewerNotice = interviewer.email
+      ? ` Người phỏng vấn ${cleanInterviewer} được báo qua email ${interviewer.email}.`
+      : ` Người phỏng vấn ${cleanInterviewer} chưa có email nên chưa được báo (bổ sung email ở trang Người phỏng vấn).`;
     res.json({
       success: true,
       data: application,
-      message: emailSent
+      message: (emailSent
         ? hasPresetTime
-          ? `Đã đặt lịch phỏng vấn và gửi email đến ${candidateEmail}`
-          : `Đã gửi lời mời phỏng vấn để ứng viên tự chọn giờ trống (đã gửi email đến ${candidateEmail})`
-        : 'Đã cập nhật lời mời phỏng vấn (ứng viên nhận thông báo trong hệ thống) nhưng chưa gửi được email'
+          ? `Đã đặt lịch phỏng vấn và gửi email đến ${candidateEmail}.`
+          : `Đã gửi lời mời phỏng vấn để ứng viên tự chọn giờ trống (đã gửi email đến ${candidateEmail}).`
+        : 'Đã cập nhật lời mời phỏng vấn (ứng viên nhận thông báo trong hệ thống) nhưng chưa gửi được email.') + interviewerNotice,
+      interviewer_notified: Boolean(interviewer.email),
     });
   } catch (error) { next(error); }
 };
@@ -855,6 +894,7 @@ async function ensureInterviewersSynced(reqUser) {
     const created = await Interviewer.create({
       name: reqUser.full_name.trim(),
       title: 'Ban quản lý dự án',
+      email: reqUser.email ? normalizeEmail(reqUser.email) : null,
       share_token: uuidv4(),
       is_active: true,
     });
@@ -901,9 +941,12 @@ exports.adminGetInterviewers = async (req, res, next) => {
 // POST /api/admin/interviewers — Tạo người phỏng vấn mới
 exports.adminCreateInterviewer = async (req, res, next) => {
   try {
-    const { name, title, default_meet_url } = req.body;
+    const { name, title, email, default_meet_url } = req.body;
     const cleanName = (name || '').trim();
     if (!cleanName) throw new AppError('Vui lòng nhập tên người phỏng vấn', 400);
+    if (!isValidEmail(email)) {
+      throw new AppError('Vui lòng nhập email hợp lệ của người phỏng vấn (dùng để báo lịch và nhắc trước giờ phỏng vấn)', 400);
+    }
 
     const existing = await Interviewer.findOne({
       where: sequelize.where(sequelize.fn('LOWER', sequelize.col('name')), cleanName.toLowerCase()),
@@ -915,6 +958,7 @@ exports.adminCreateInterviewer = async (req, res, next) => {
     const interviewer = await Interviewer.create({
       name: cleanName,
       title: (title || '').trim() || null,
+      email: normalizeEmail(email),
       default_meet_url: (default_meet_url || '').trim() || null,
       share_token: uuidv4(),
       is_active: true,
@@ -948,9 +992,12 @@ exports.adminUpdateInterviewer = async (req, res, next) => {
     const interviewer = await Interviewer.findByPk(req.params.id);
     if (!interviewer) throw new AppError('Không tìm thấy người phỏng vấn', 404);
 
-    const { name, title, default_meet_url, is_active } = req.body;
+    const { name, title, email, default_meet_url, is_active } = req.body;
     const cleanName = name !== undefined ? (name || '').trim() : interviewer.name;
     if (!cleanName) throw new AppError('Tên người phỏng vấn không được để trống', 400);
+    if (email !== undefined && !isValidEmail(email)) {
+      throw new AppError('Vui lòng nhập email hợp lệ của người phỏng vấn (dùng để báo lịch và nhắc trước giờ phỏng vấn)', 400);
+    }
 
     if (cleanName.toLowerCase() !== interviewer.name.toLowerCase()) {
       const dup = await Interviewer.findOne({
@@ -965,6 +1012,7 @@ exports.adminUpdateInterviewer = async (req, res, next) => {
     await interviewer.update({
       name: cleanName,
       title: title !== undefined ? ((title || '').trim() || null) : interviewer.title,
+      email: email !== undefined ? normalizeEmail(email) : interviewer.email,
       default_meet_url: default_meet_url !== undefined ? ((default_meet_url || '').trim() || null) : interviewer.default_meet_url,
       is_active: is_active !== undefined ? Boolean(is_active) : interviewer.is_active,
     });
@@ -1010,8 +1058,9 @@ exports.adminGetInterviewSchedule = async (req, res, next) => {
     const interviewers = await ensureInterviewersSynced(req.user);
     const interviews = await ProjectApplication.findAll({
       where: {
-        interview_time: { [Op.ne]: null },
         status: { [Op.in]: ['INTERVIEW', 'ACCEPTED', 'REVIEWING', 'REJECTED'] },
+        // Lấy cả ca đã mời nhưng ứng viên chưa chọn giờ (để hiện nhóm "Chờ ứng viên chọn giờ")
+        [Op.or]: [{ interview_time: { [Op.ne]: null } }, { status: 'INTERVIEW' }],
       },
       include: [
         { model: Interviewer },
@@ -1249,12 +1298,11 @@ exports.candidateGetInterviewSlots = async (req, res, next) => {
         ),
       });
     }
-    if (!interviewer) {
-      interviewer = await Interviewer.findOne({ where: { is_active: true }, order: [['created_at', 'ASC']] });
-    }
+    // Người phỏng vấn do Admin chọn khi đặt lịch; không có thì báo chờ Admin gửi lại lịch (không tự gán người khác)
+    if (!interviewer) throw new AppError(NO_INTERVIEWER_MESSAGE, 400);
 
-    const interviewerId = interviewer?.id || application.interviewer_id || null;
-    const interviewerName = interviewer?.name || application.interviewer_name || 'Ban quản lý dự án';
+    const interviewerId = interviewer.id;
+    const interviewerName = interviewer.name;
     const durationMin = application.interview_duration || 30;
 
     // Lấy toàn bộ ca phỏng vấn có lịch từ đầu ngày hôm nay trở đi để ứng viên thấy chính xác các khung giờ đã bận
@@ -1295,6 +1343,8 @@ exports.candidateGetInterviewSlots = async (req, res, next) => {
       data: {
         interviewer_id: interviewerId,
         interviewer_name: interviewerName,
+        interviewer_title: interviewer.title || null,
+        interviewer_email: interviewer.email || null,
         interview_duration: durationMin,
         current_interview_time: application.interview_time,
         busy_slots: busySlots,
@@ -1363,12 +1413,10 @@ exports.candidateRespondInterview = async (req, res, next) => {
           ),
         });
       }
-      if (!interviewer) {
-        interviewer = await Interviewer.findOne({ where: { is_active: true }, order: [['created_at', 'ASC']] });
-      }
+      if (!interviewer) throw new AppError(NO_INTERVIEWER_MESSAGE, 400);
 
-      const interviewerId = interviewer?.id || application.interviewer_id || null;
-      const interviewerName = interviewer?.name || application.interviewer_name || 'Ban quản lý dự án';
+      const interviewerId = interviewer.id;
+      const interviewerName = interviewer.name;
       const durationMin = application.interview_duration || 30;
       const endMs = startMs + durationMin * 60000;
 
@@ -1391,7 +1439,9 @@ exports.candidateRespondInterview = async (req, res, next) => {
         interview_response: 'CONFIRMED',
         candidate_reschedule_note: (note || '').trim() || null,
         interview_responded_at: new Date(),
+        interview_reminder_sent_at: null, // giờ mới thì nhắc lại theo giờ mới
       });
+      notifyInterviewer('CANDIDATE_PICKED', { interviewer, application });
 
       const dtObj = new Date(startMs);
       const formattedDate = dtObj.toLocaleDateString('vi-VN', {
