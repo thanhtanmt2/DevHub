@@ -14,6 +14,7 @@ import { SkillTag } from '@/components/common/Badges';
 import ProjectJobDetailView from '@/components/job/ProjectJobDetailView';
 import SaveJobButton from '@/components/job/SaveJobButton';
 import { DeadlineChip, MetaItem } from '@/components/job/JobParts';
+import { AiModeSwitch, AiMatchBadge } from '@/components/job/AiMatchComponents';
 import { SearchBand, BandSelect, FilterSidebar, FilterGroup, RadioList, ResultsHeader } from '@/components/job/JobListFilters';
 import CompanyLogo, { DEVHUB_COMPANY } from '@/components/common/CompanyLogo';
 import { timeAgo } from '@/utils/timeAgo';
@@ -25,6 +26,7 @@ const SORTS = [
   { value: 'budget', label: 'Thù lao cao nhất' },
 ];
 const EMPTY_FILTERS = { skill_id: '', experience: '', sort: 'newest' };
+const ALLOWED_SORTS = new Set(['newest', 'deadline', 'budget', 'match', 'ai_match']);
 
 const formatSalary = (amount) => {
   if (!amount) return 'Thỏa thuận';
@@ -36,14 +38,17 @@ export default function ProjectsPage() {
   const qc = useQueryClient();
 
 
-  // Từ khóa / kỹ năng có thể đến từ trang chủ qua đường dẫn (?keyword=...&skill_id=...)
+  // Từ khóa / kỹ năng có thể đến từ trang chủ qua đường dẫn (?keyword=...&skill_id=...&sort=ai_match)
   const [searchParams] = useSearchParams();
   const initialKeyword = searchParams.get('keyword') || '';
+  const urlSort = searchParams.get('sort') || '';
+  const initialSort = ALLOWED_SORTS.has(urlSort) ? urlSort : 'newest';
 
   const [filters, setFilters] = useState({
     ...EMPTY_FILTERS,
     keyword: initialKeyword,
     skill_id: searchParams.get('skill_id') || '',
+    sort: initialSort,
     page: 1,
   });
   const setFilter = (patch) => setFilters((prev) => ({ ...prev, ...patch, page: 1 }));
@@ -72,14 +77,17 @@ export default function ProjectsPage() {
     keepPreviousData: true,
   });
 
-  // Ứng viên có hồ sơ: server trả personalized; mặc định xếp "Phù hợp với bạn" lên đầu (không hiện % hay lý do)
+  // Ứng viên có hồ sơ: server trả personalized; mặc định xếp "Phù hợp với bạn" lên đầu (trừ khi URL chỉ định ?sort=...)
   const personalized = !!data?.data?.personalized;
-  const sorts = personalized ? [{ value: 'match', label: 'Phù hợp với bạn' }, ...SORTS] : SORTS;
+  const isAiSort = filters.sort === 'ai_match';
+  const sorts = personalized
+    ? [{ value: 'match', label: 'Phù hợp với bạn' }, { value: 'ai_match', label: 'Đề xuất AI (ML)' }, ...SORTS]
+    : SORTS;
   const autoSorted = useRef(false);
   useEffect(() => {
     if (!personalized || autoSorted.current) return;
     autoSorted.current = true;
-    if (filters.sort === 'newest') setFilter({ sort: 'match' });
+    if (!urlSort && filters.sort === 'newest') setFilter({ sort: 'match' });
   }, [personalized]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { data: myAppsRes } = useQuery({
@@ -160,6 +168,11 @@ export default function ProjectsPage() {
   };
 
   const projectJobs = data?.data?.data || [];
+  useEffect(() => {
+    if (!activeDetailJob) return;
+    const updated = projectJobs.find((j) => j.id === activeDetailJob.id);
+    if (updated) setActiveDetailJob(updated);
+  }, [projectJobs]); // eslint-disable-line react-hooks/exhaustive-deps
   const pagination = data?.data?.pagination;
   const skills = skillsRes?.data?.data || [];
 
@@ -243,6 +256,22 @@ export default function ProjectsPage() {
             sort={filters.sort} sortOptions={sorts} onSort={(v) => setFilter({ sort: v })}
             filtersOpen={filterOpen} onToggleFilters={() => setFilterOpen((o) => !o)} activeCount={activeFilterCount}
           />
+          {personalized && (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white border border-slate-200/80 px-3.5 py-2 shadow-sm">
+              <span className="text-xs text-slate-600 flex items-center gap-1.5">
+                <Icon name="sparkles" className="w-4 h-4 text-primary-600 flex-shrink-0" />
+                {isAiSort
+                  ? 'Đang xếp hạng bằng Mô hình Học máy (AI) theo độ phù hợp với hồ sơ của bạn.'
+                  : 'Chọn nhanh giữa đề xuất cơ bản theo hồ sơ và Đề xuất AI (ML).'}
+              </span>
+              <AiModeSwitch
+                size="sm"
+                mode={isAiSort ? 'ai' : 'rule'}
+                ruleLabel="Phù hợp với bạn (Cơ bản)"
+                onChange={(m) => setFilter({ sort: m === 'ai' ? 'ai_match' : 'match' })}
+              />
+            </div>
+          )}
       {/* Chuyển đổi cách xem: Danh sách vị trí / Lưới thẻ / Gom theo Dự án */}
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <span className="text-xs text-slate-500">
@@ -324,6 +353,7 @@ export default function ProjectsPage() {
                             <div className="flex flex-wrap items-start justify-between gap-2">
                               <div className="min-w-0 flex-1">
                                 <h4 className="font-bold text-sm sm:text-base text-slate-900 hover:text-primary-700">{job.title}</h4>
+                                {isAiSort && job.ai_match && <AiMatchBadge aiMatch={job.ai_match} className="mt-1.5" />}
                                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1">
                                   <MetaItem icon="globe">Làm việc từ xa</MetaItem>
                                   <MetaItem icon="clock">{EXPERIENCE_LABELS[job.experience]}</MetaItem>
@@ -393,6 +423,7 @@ export default function ProjectsPage() {
                         <span className="mx-1.5 text-slate-300">·</span>
                         <span className="font-medium text-primary-700">{job.Project?.name}</span>
                       </p>
+                      {isAiSort && job.ai_match && <AiMatchBadge aiMatch={job.ai_match} className="mt-1.5" />}
 
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5">
                         <MetaItem icon="globe">Làm việc từ xa</MetaItem>
@@ -464,7 +495,12 @@ export default function ProjectsPage() {
             <div className="hidden lg:block flex-1 min-w-0 sticky top-36 self-start animate-fade-in">
               <div className="card border border-primary-200 shadow-xl bg-white max-h-[calc(100vh-10rem)] overflow-y-auto">
                 <div className="flex items-center justify-between gap-3 pb-3 mb-4 border-b border-gray-100">
-                  <Link to={`/projects/${activeDetailJob.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary-700 hover:underline">
+                  <Link
+                    to={isAiSort ? `/projects/${activeDetailJob.id}?ai=1` : `/projects/${activeDetailJob.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-sm font-medium text-primary-700 hover:underline"
+                  >
                     <Icon name="external" className="w-4 h-4" />Mở trang chi tiết
                   </Link>
                   <button
@@ -476,7 +512,7 @@ export default function ProjectsPage() {
                     <Icon name="x" className="w-5 h-5" />
                   </button>
                 </div>
-                <ProjectJobDetailView compact job={activeDetailJob} action={panelAction(activeDetailJob)} />
+                <ProjectJobDetailView compact job={activeDetailJob} action={panelAction(activeDetailJob)} showAiAnalysis={isAiSort} />
               </div>
             </div>
           )}

@@ -287,6 +287,7 @@ exports.updateProject = async (req, res, next) => {
               status: 'PENDING',
               transaction_code: null,
               paid_at: null,
+              proof_image_url: null,
             })
           : await Payment.create({
               workspace_member_id: m.id,

@@ -107,8 +107,8 @@ const startServer = async () => {
       console.warn('⚠ Đang ở chế độ production nhưng cơ sở dữ liệu trỏ về localhost: kiểm tra biến DB_HOST / DATABASE_URL của dịch vụ');
     }
     await sequelize.authenticate();
-    await sequelize.query(`
-      CREATE TABLE IF NOT EXISTS interviewers (
+    const schemaPatches = [
+      `CREATE TABLE IF NOT EXISTS interviewers (
         id UUID PRIMARY KEY,
         name VARCHAR(150) NOT NULL,
         title VARCHAR(150),
@@ -117,10 +117,10 @@ const startServer = async () => {
         is_active BOOLEAN DEFAULT true,
         created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
         updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-      );
-      ALTER TABLE interviewers
-        ADD COLUMN IF NOT EXISTS share_token VARCHAR(100) UNIQUE;
-      ALTER TABLE project_applications
+      );`,
+      `ALTER TABLE interviewers ADD COLUMN IF NOT EXISTS share_token VARCHAR(100);`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS uq_interviewers_share_token ON interviewers (share_token);`,
+      `ALTER TABLE project_applications
         ADD COLUMN IF NOT EXISTS interviewer_id UUID,
         ADD COLUMN IF NOT EXISTS interview_duration INTEGER DEFAULT 30,
         ADD COLUMN IF NOT EXISTS interviewer_name VARCHAR(150),
@@ -131,10 +131,16 @@ const startServer = async () => {
         ADD COLUMN IF NOT EXISTS interview_score DECIMAL(4,2),
         ADD COLUMN IF NOT EXISTS interview_criteria_scores JSONB,
         ADD COLUMN IF NOT EXISTS interview_feedback TEXT,
-        ADD COLUMN IF NOT EXISTS interview_evaluated_at TIMESTAMP WITH TIME ZONE;
-      ALTER TABLE payments
-        ADD COLUMN IF NOT EXISTS proof_image_url VARCHAR(500);
-    `).catch((err) => console.warn('Schema check warning:', err.message));
+        ADD COLUMN IF NOT EXISTS interview_evaluated_at TIMESTAMP WITH TIME ZONE;`,
+      `ALTER TABLE payments ADD COLUMN IF NOT EXISTS proof_image_url VARCHAR(500);`,
+    ];
+    for (const sql of schemaPatches) {
+      try {
+        await sequelize.query(sql);
+      } catch (err) {
+        console.warn('Schema check warning:', err.message);
+      }
+    }
     console.log('✅ Database connected');
     if (process.env.NODE_ENV === 'development') {
       console.log('✅ Models synced');

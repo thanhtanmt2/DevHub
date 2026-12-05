@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { projectJobApi } from '@/api/projectJobApi';
 import { candidateApi } from '@/api/candidateApi';
@@ -14,6 +14,7 @@ import { deadlineInfo } from '@/utils/jobMeta';
 
 export default function ProjectJobDetailPage() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user, isCandidate, openLoginModal } = useAuth();
   const qc = useQueryClient();
@@ -23,7 +24,7 @@ export default function ProjectJobDetailPage() {
   const [applyForm, setApplyForm] = useState({ cover_letter: '', cv_url: '' });
 
   const { data, isLoading } = useQuery({
-    queryKey: ['project-job', id],
+    queryKey: ['project-job', id, user?.id ?? 'guest'],
     queryFn: () => projectJobApi.getProjectJobById(id),
   });
 
@@ -105,7 +106,7 @@ export default function ProjectJobDetailPage() {
       <Link to="/projects" className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-primary-700 mb-4">
         <Icon name="chevronRight" className="w-4 h-4 rotate-180" />Quay lại danh sách dự án
       </Link>
-      <ProjectJobDetailView job={job} action={action} />
+      <ProjectJobDetailView job={job} action={action} showAiAnalysis={searchParams.get('ai') === '1'} />
 
       {/* Apply Modal */}
       {showApply && (

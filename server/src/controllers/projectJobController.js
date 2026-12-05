@@ -8,6 +8,7 @@ const {
 } = require('../models');
 const AppError = require('../utils/AppError');
 const { getCandidateSignals, scoreJobs, loadJobSkills } = require('../utils/jobMatch');
+const { getAiCandidateContext, scoreJobByAi, scoreJobsByAi } = require('../utils/aiJobMatch');
 const sendEmail = require('../utils/sendEmail');
 const { escapeHtml, safeHref } = require('../utils/escapeHtml');
 const { logActivity } = require('../utils/activityLogger');
@@ -80,12 +81,13 @@ exports.getProjectJobs = async (req, res, next) => {
       include[1].required = true;
     }
 
-    // Ứng viên có hồ sơ (kỹ năng / kinh nghiệm / dự án): chấm độ phù hợp từng vị trí, cho phép sort=match ("Phù hợp với bạn")
+    // Ứng viên có hồ sơ (kỹ năng / kinh nghiệm / dự án): chấm độ phù hợp từng vị trí, cho phép sort=match ("Phù hợp với bạn") hoặc sort=ai_match ("Đề xuất AI")
     const sig = await getCandidateSignals(req);
-    const personalized = !!sig;
+    const aiCtx = await getAiCandidateContext(req);
+    const personalized = !!(sig || aiCtx);
 
-    let count; let rows; let matches = null;
-    if (sort === 'match' && personalized) {
+    let count; let rows; let matches = null; let aiMatches = null;
+    if (sort === 'match' && sig) {
       const pool = await ProjectJob.findAll({
         where: skill_id
           ? { ...where, [Op.and]: [...(where[Op.and] || []), { id: { [Op.in]: sequelize.literal(`(SELECT project_job_id FROM project_job_skills WHERE skill_id = ${sequelize.escape(skill_id)})`) } }] }
@@ -93,7 +95,8 @@ exports.getProjectJobs = async (req, res, next) => {
         attributes: ['id', 'title', 'created_at'],
         raw: true,
       });
-      const all = scoreJobs(pool, await loadJobSkills(pool.map((j) => j.id), 'project'), sig);
+      const skillsMap = await loadJobSkills(pool.map((j) => j.id), 'project');
+      const all = scoreJobs(pool, skillsMap, sig);
       const ranked = pool.sort((a, b) => (all.get(b.id).percent - all.get(a.id).percent) || (new Date(b.created_at) - new Date(a.created_at)));
       count = ranked.length;
       const pageIds = ranked.slice(offset, offset + parseInt(limit)).map((j) => j.id);
@@ -101,6 +104,26 @@ exports.getProjectJobs = async (req, res, next) => {
       const byId = new Map(pageRows.map((r) => [r.id, r]));
       rows = pageIds.map((id) => byId.get(id)).filter(Boolean);
       matches = all;
+      if (aiCtx) aiMatches = scoreJobsByAi(rows.map((r) => r.toJSON()), skillsMap, aiCtx);
+    } else if (sort === 'ai_match' && aiCtx) {
+      const pool = await ProjectJob.findAll({
+        where: skill_id
+          ? { ...where, [Op.and]: [...(where[Op.and] || []), { id: { [Op.in]: sequelize.literal(`(SELECT project_job_id FROM project_job_skills WHERE skill_id = ${sequelize.escape(skill_id)})`) } }] }
+          : where,
+        include: [{ model: Project, attributes: ['id', 'name', 'description'] }],
+        attributes: ['id', 'title', 'description', 'requirements', 'experience', 'created_at'],
+      });
+      const plainPool = pool.map((r) => r.toJSON());
+      const skillsMap = await loadJobSkills(plainPool.map((j) => j.id), 'project');
+      const allAi = scoreJobsByAi(plainPool, skillsMap, aiCtx);
+      const ranked = plainPool.sort((a, b) => (allAi.get(b.id).percent - allAi.get(a.id).percent) || (new Date(b.created_at) - new Date(a.created_at)));
+      count = ranked.length;
+      const pageIds = ranked.slice(offset, offset + parseInt(limit)).map((j) => j.id);
+      const pageRows = await ProjectJob.findAll({ where: { id: pageIds }, include: [include[0], { ...include[1], where: undefined, required: false }] });
+      const byId = new Map(pageRows.map((r) => [r.id, r]));
+      rows = pageIds.map((id) => byId.get(id)).filter(Boolean);
+      aiMatches = allAi;
+      if (sig) matches = scoreJobs(plainPool, skillsMap, sig);
     } else {
       ({ count, rows } = await ProjectJob.findAndCountAll({
         where,
@@ -115,13 +138,24 @@ exports.getProjectJobs = async (req, res, next) => {
         distinct: true,
       }));
       if (personalized) {
-        matches = scoreJobs(rows.map((r) => r.toJSON()), await loadJobSkills(rows.map((r) => r.id), 'project'), sig);
+        const skillsMap = await loadJobSkills(rows.map((r) => r.id), 'project');
+        const plainRows = rows.map((r) => r.toJSON());
+        if (sig) matches = scoreJobs(plainRows, skillsMap, sig);
+        if (aiCtx) aiMatches = scoreJobsByAi(plainRows, skillsMap, aiCtx);
       }
     }
 
+    const data = (matches || aiMatches)
+      ? rows.map((r) => ({
+          ...r.toJSON(),
+          ...(matches ? { match: matches.get(r.id) } : {}),
+          ...(aiMatches ? { ai_match: aiMatches.get(r.id) } : {}),
+        }))
+      : rows;
+
     res.json({
       success: true,
-      data: matches ? rows.map((r) => ({ ...r.toJSON(), match: matches.get(r.id) })) : rows,
+      data,
       personalized,
       pagination: {
         total: count,
@@ -150,6 +184,12 @@ exports.getProjectJobById = async (req, res, next) => {
       ]
     });
     if (!job) throw new AppError('Không tìm thấy vị trí dự án', 404);
+    const aiCtx = await getAiCandidateContext(req);
+    if (aiCtx) {
+      const json = job.toJSON();
+      json.ai_match = scoreJobByAi({ ...json, skills: json.Skills || [] }, aiCtx);
+      return res.json({ success: true, data: json });
+    }
     res.json({ success: true, data: job });
   } catch (error) { next(error); }
 };

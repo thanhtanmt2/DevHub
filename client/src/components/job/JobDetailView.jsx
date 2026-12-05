@@ -5,10 +5,11 @@ import {
   WORK_TYPE_LABELS, EXPERIENCE_LABELS, LEVEL_LABELS, formatSalaryShort, formatDate, deadlineInfo, postedText,
 } from '@/utils/jobMeta';
 import { DeadlineChip, JobSection, InfoList, CompanyCard, SkillList } from '@/components/job/JobParts';
+import { AiMatchAnalysisPanel } from '@/components/job/AiMatchComponents';
 
 // Chi tiết một tin tuyển dụng (dùng cho trang chi tiết và khung xem nhanh ở danh sách).
 // `action` là nút Ứng tuyển do trang cha truyền vào; `compact` = bố cục một cột cho khung xem nhanh.
-export default function JobDetailView({ job, action, compact = false, showTitle = true }) {
+export default function JobDetailView({ job, action, compact = false, showTitle = true, showAiAnalysis = false }) {
   const expired = deadlineInfo(job.deadline).expired;
   const address = job.work_address || job.location;
 
@@ -70,6 +71,8 @@ export default function JobDetailView({ job, action, compact = false, showTitle 
           </div>
         )}
       </div>
+
+      <AiMatchAnalysisPanel aiMatch={job.ai_match} forceOpen={showAiAnalysis} />
 
       <div className={compact ? 'space-y-6' : 'grid grid-cols-1 lg:grid-cols-3 gap-6 items-start'}>
         {/* Nội dung chính */}

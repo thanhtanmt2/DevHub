@@ -306,7 +306,7 @@ const TASK_INCLUDE = [
     }],
     order: [['created_at', 'DESC']],
     limit: 50,
-    attributes: ['id', 'action', 'old_value', 'new_value', 'description', 'created_at']
+    attributes: ['id', 'workspace_member_id', 'action', 'old_value', 'new_value', 'description', 'created_at']
   },
   {
     model: TaskAttachment,
@@ -323,6 +323,26 @@ const TASK_INCLUDE = [
   }
 ];
 
+// Helper: lightweight include cho danh sách task trên bảng Kanban (tránh truy vấn separate + groupedLimit không cần thiết)
+const TASK_LIST_INCLUDE = [
+  {
+    model: WorkspaceMember,
+    as: 'Assignees',
+    through: { attributes: [] },
+    include: [{
+      model: CandidateProfile,
+      include: [{ model: User, attributes: ['full_name'] }],
+      attributes: ['id', 'avatar_url']
+    }],
+    attributes: ['id']
+  },
+  {
+    model: SubTask,
+    as: 'SubTasks',
+    attributes: ['id', 'is_done']
+  }
+];
+
 // ─── GET /api/tasks/workspace/:workspaceId ─────────────────────────────────
 exports.getWorkspaceTasks = async (req, res, next) => {
   try {
@@ -336,24 +356,7 @@ exports.getWorkspaceTasks = async (req, res, next) => {
 
     const tasks = await Task.findAll({
       where,
-      include: [
-        {
-          model: WorkspaceMember,
-          as: 'Assignees',
-          through: { attributes: [] },
-          include: [{
-            model: CandidateProfile,
-            include: [{ model: User, attributes: ['full_name'] }],
-            attributes: ['id', 'avatar_url']
-          }],
-          attributes: ['id']
-        },
-        {
-          model: SubTask,
-          as: 'SubTasks',
-          attributes: ['id', 'is_done']
-        }
-      ],
+      include: TASK_LIST_INCLUDE,
       order: [['position', 'ASC'], ['created_at', 'ASC']],
     });
 
@@ -651,7 +654,7 @@ exports.bulkCreateTasks = async (req, res, next) => {
 
     const fullTasks = await Task.findAll({
       where: { id: { [Op.in]: createdTasks.map((c) => c.task.id) } },
-      include: TASK_INCLUDE,
+      include: TASK_LIST_INCLUDE,
       order: [['position', 'ASC']],
     });
     res.status(201).json({ success: true, count: fullTasks.length, data: fullTasks });

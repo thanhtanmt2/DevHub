@@ -104,6 +104,7 @@ END $$`,
   ...require('./forumSchema'),
   // Thanh toán chỉ còn 2 trạng thái: chưa thanh toán / đã thanh toán
   `UPDATE payments SET status = 'PENDING' WHERE status IN ('PROCESSING', 'FAILED')`,
+  `ALTER TABLE payments ADD COLUMN IF NOT EXISTS proof_image_url VARCHAR(500)`,
   // Cột tùy chỉnh của bảng Kanban trong Workspace
   ...require('./workspaceColumnSchema'),
   // Tin nhắn kiểu Zalo: trả lời, thu hồi, thả cảm xúc

@@ -5,21 +5,24 @@ import { SkillTag, WorkTypeBadge } from '@/components/common/Badges';
 import { deadlineInfo, formatSalaryShort, shortLocation } from '@/utils/jobMeta';
 import { timeAgo } from '@/utils/timeAgo';
 import SaveJobButton from '@/components/job/SaveJobButton';
+import { AiMatchBadge } from '@/components/job/AiMatchComponents';
 
 const MAX_SKILLS = 3;
 
 // Thẻ việc làm ở trang chủ: logo, vị trí, lương nổi bật, địa điểm, kỹ năng.
-// Đề xuất theo hồ sơ chỉ thể hiện qua thứ tự sắp xếp, thẻ không hiện % hay lý do phù hợp.
-export default function JobCard({ job }) {
+// Bản cũ không hiện % hay lý do; khi ở chế độ Đề xuất AI (`showAiBadge`), thẻ hiển thị thêm AiMatchBadge.
+export default function JobCard({ job, showAiBadge = false }) {
   const skills = job.Skills || [];
   const more = skills.length - MAX_SKILLS;
   const due = deadlineInfo(job.deadline);
+  const hasAi = showAiBadge && !!job.ai_match;
 
   return (
     <Link
-      to={`/jobs/${job.id}`}
+      to={hasAi ? `/jobs/${job.id}?ai=1` : `/jobs/${job.id}`}
       className="group flex flex-col h-full bg-white rounded-2xl border border-slate-200 p-5 shadow-soft transition-all duration-300 hover:shadow-lift hover:-translate-y-1 hover:border-primary-300"
     >
+      {hasAi && <AiMatchBadge aiMatch={job.ai_match} className="mb-2.5 self-start" />}
       <div className="flex items-start gap-3.5">
         <CompanyLogo company={job.Company} className="w-14 h-14 text-lg" />
         <div className="min-w-0 flex-1">

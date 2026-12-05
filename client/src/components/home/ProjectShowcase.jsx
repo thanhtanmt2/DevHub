@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '@/contexts/AuthContext';
 import Icon, { IconBadge } from '@/components/common/Icon';
 import ProjectCard from '@/components/home/ProjectCard';
 import useRecommendedProjects from '@/components/home/useRecommendedProjects';
 import Reveal from '@/components/home/Reveal';
 import SectionHeader from '@/components/home/SectionHeader';
+import { AiModeSwitch } from '@/components/job/AiMatchComponents';
 
 const POINTS = [
   'Freelance · Remote · Part-time linh hoạt',
@@ -118,9 +121,14 @@ function KanbanMock() {
 
 // Giới thiệu mảng Dự án thời vụ: ảnh minh họa Workspace + các dự án đang tuyển
 export default function ProjectShowcase({ count = 0 }) {
-  const { data } = useRecommendedProjects(3);
+  const { user, isCandidate } = useAuth();
+  const [mode, setMode] = useState('rule');
+  const candidate = !!user && isCandidate();
+  const activeMode = candidate ? mode : 'rule';
+  const { data } = useRecommendedProjects(3, activeMode);
   const projects = data?.data || [];
   const personalized = !!data?.personalized; // ứng viên có hồ sơ: các dự án bên dưới được xếp theo mức phù hợp
+  const isAi = activeMode === 'ai';
 
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 lg:pt-24">
@@ -143,7 +151,7 @@ export default function ProjectShowcase({ count = 0 }) {
             ))}
           </ul>
           <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
-            <Link to="/projects" className="btn-primary px-6 py-3">Khám phá dự án<Icon name="arrowRight" className="w-4 h-4" /></Link>
+            <Link to={isAi ? '/projects?sort=ai_match' : '/projects'} className="btn-primary px-6 py-3">Khám phá dự án<Icon name="arrowRight" className="w-4 h-4" /></Link>
             {count > 0 && <span className="text-sm text-slate-500"><strong className="text-slate-800">{count}</strong> dự án đang tuyển</span>}
           </div>
         </Reveal>
@@ -153,18 +161,34 @@ export default function ProjectShowcase({ count = 0 }) {
         </Reveal>
       </div>
 
-      {projects.length > 0 && personalized && (
-        <div className="mt-14">
-          <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary-700"><Icon name="sparkles" className="w-4 h-4" />Đề xuất riêng cho bạn</p>
-          <h3 className="mt-1 text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">Dự án thời vụ dành cho bạn</h3>
-          <p className="mt-1 text-slate-500">Được xếp theo vị trí đã làm và kỹ năng trong hồ sơ của bạn.</p>
+      {projects.length > 0 && (personalized || candidate) && (
+        <div className="mt-14 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary-700">
+              <Icon name="sparkles" className="w-4 h-4" />
+              {isAi ? 'Đề xuất bằng AI (ML)' : personalized ? 'Đề xuất riêng cho bạn' : 'Dự án thời vụ mới nhất'}
+            </p>
+            <h3 className="mt-1 text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
+              {isAi && personalized ? 'Dự án thời vụ AI đề xuất' : personalized ? 'Dự án thời vụ dành cho bạn' : 'Dự án thời vụ đang tuyển'}
+            </h3>
+            <p className="mt-1 text-slate-500">
+              {isAi
+                ? (personalized
+                    ? 'Được chấm điểm & xếp hạng bởi mô hình Học máy tự huấn luyện.'
+                    : 'Chưa có dự án đạt ngưỡng phù hợp AI, tạm hiển thị các dự án mới nhất.')
+                : (personalized
+                    ? 'Được xếp theo vị trí đã làm và kỹ năng trong hồ sơ của bạn.'
+                    : 'Chuyển sang chế độ Đề xuất AI để so khớp chi tiết bằng mô hình Học máy.')}
+            </p>
+          </div>
+          {candidate && <AiModeSwitch mode={mode} onChange={setMode} size="sm" />}
         </div>
       )}
       {projects.length > 0 && (
-        <div className={`${personalized ? 'mt-6' : 'mt-14'} grid gap-5 sm:grid-cols-2 lg:grid-cols-3`}>
+        <div className={`${personalized || candidate ? 'mt-6' : 'mt-14'} grid gap-5 sm:grid-cols-2 lg:grid-cols-3`}>
           {projects.map((job, i) => (
             <Reveal key={job.id} delay={i * 90} className={`h-full ${i === 2 ? 'sm:col-span-2 lg:col-span-1' : ''}`}>
-              <ProjectCard job={job} />
+              <ProjectCard job={job} showAiBadge={isAi} />
             </Reveal>
           ))}
         </div>

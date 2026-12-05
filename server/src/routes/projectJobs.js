@@ -8,7 +8,7 @@ router.post('/interviewer-portal/:token/applications/:appId/evaluate', projectJo
 
 // Public
 router.get('/', optionalAuth, projectJobCtrl.getProjectJobs);
-router.get('/:id', projectJobCtrl.getProjectJobById);
+router.get('/:id', optionalAuth, projectJobCtrl.getProjectJobById);
 
 // Candidate apply
 router.post('/:id/apply', protect, authorize('CANDIDATE'), projectJobCtrl.applyProjectJob);

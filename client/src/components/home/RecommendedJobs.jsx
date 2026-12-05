@@ -6,32 +6,50 @@ import Reveal from '@/components/home/Reveal';
 import SectionHeader from '@/components/home/SectionHeader';
 import JobCard, { JobCardSkeleton } from '@/components/home/JobCard';
 import useRecommendedJobs from '@/components/home/useRecommendedJobs';
+import { AiModeSwitch } from '@/components/job/AiMatchComponents';
 
 const linkCls = 'font-semibold text-primary-700 hover:text-primary-800 hover:underline';
 
-// Việc làm đề xuất: ứng viên đã có kỹ năng → xếp theo mức phù hợp với hồ sơ; còn lại → tin nổi bật. Lọc nhanh theo lĩnh vực.
+// Việc làm đề xuất: giữ nguyên chế độ cũ ("Theo hồ sơ") và bổ sung chế độ "Đề xuất AI (ML)" song song cho ứng viên.
 export default function RecommendedJobs({ categories = [], totalJobs = 0 }) {
   const { user, isCandidate, openLoginModal } = useAuth();
   const [cat, setCat] = useState('all');
-  const { data, isLoading, isError, isPlaceholderData, refetch } = useRecommendedJobs(cat);
+  const [mode, setMode] = useState('rule');
+  const candidate = !!user && isCandidate();
+  const activeMode = candidate ? mode : 'rule';
+  const { data, isLoading, isError, isPlaceholderData, refetch } = useRecommendedJobs(cat, 6, activeMode);
 
   const jobs = data?.data || [];
   const personalized = !!data?.personalized;
   const tabs = [{ key: 'all', label: 'Tất cả' }, ...categories.filter((c) => c.count > 0)];
-  const candidate = !!user && isCandidate();
+  const isAi = activeMode === 'ai';
+  const jobsUrl = isAi ? '/jobs?sort=ai_match' : '/jobs';
 
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 lg:pt-20">
       <Reveal>
         <SectionHeader
-          icon={personalized ? 'sparkles' : 'bolt'}
-          eyebrow={personalized ? 'Đề xuất riêng cho bạn' : 'Cơ hội nổi bật'}
-          title={personalized ? 'Việc làm dành cho bạn' : 'Việc làm được quan tâm nhiều'}
-          subtitle={personalized ? 'Được xếp theo vị trí đã làm và kỹ năng trong hồ sơ của bạn.' : undefined}
+          icon={personalized || isAi ? 'sparkles' : 'bolt'}
+          eyebrow={isAi ? 'Đề xuất bằng AI (ML)' : personalized ? 'Đề xuất riêng cho bạn' : 'Cơ hội nổi bật'}
+          title={
+            isAi
+              ? (personalized ? 'Việc làm AI đề xuất cho bạn' : 'Việc làm được quan tâm nhiều')
+              : (personalized ? 'Việc làm dành cho bạn' : 'Việc làm được quan tâm nhiều')
+          }
+          subtitle={
+            isAi
+              ? (personalized
+                  ? 'Được chấm điểm & xếp hạng bởi mô hình Học máy tự huấn luyện (TF-IDF + 14 đặc trưng IT).'
+                  : 'Chưa có tin đạt ngưỡng phù hợp AI trong mục này, tạm hiển thị các việc làm nổi bật.')
+              : (personalized ? 'Được xếp theo vị trí đã làm và kỹ năng trong hồ sơ của bạn.' : undefined)
+          }
           action={(
-            <Link to="/jobs" className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary-700 hover:text-primary-800 whitespace-nowrap group">
-              Xem tất cả việc làm<Icon name="arrowRight" className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              {candidate && <AiModeSwitch mode={mode} onChange={setMode} />}
+              <Link to={jobsUrl} className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary-700 hover:text-primary-800 whitespace-nowrap group">
+                Xem tất cả việc làm<Icon name="arrowRight" className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+              </Link>
+            </div>
           )}
         />
       </Reveal>
@@ -77,7 +95,7 @@ export default function RecommendedJobs({ categories = [], totalJobs = 0 }) {
         {isLoading && Array.from({ length: 6 }, (_, i) => <JobCardSkeleton key={i} />)}
         {!isLoading && jobs.map((job, i) => (
           <Reveal key={job.id} delay={(i % 3) * 90} className={`h-full ${i >= 4 ? 'hidden sm:block' : ''}`}>
-            <JobCard job={job} />
+            <JobCard job={job} showAiBadge={isAi} />
           </Reveal>
         ))}
       </div>
@@ -99,7 +117,7 @@ export default function RecommendedJobs({ categories = [], totalJobs = 0 }) {
 
       {jobs.length > 0 && (
         <div className="mt-8 text-center">
-          <Link to="/jobs" className="btn-secondary px-6 py-2.5">
+          <Link to={jobsUrl} className="btn-secondary px-6 py-2.5">
             Xem tất cả{totalJobs ? ` ${totalJobs}` : ''} việc làm<Icon name="arrowRight" className="w-4 h-4" />
           </Link>
         </div>

@@ -14,6 +14,7 @@ import useEscapeKey from '@/hooks/useEscapeKey';
 import { SkillTag, WorkTypeBadge } from '@/components/common/Badges';
 import JobDetailView from '@/components/job/JobDetailView';
 import { DeadlineChip, MetaItem, AppliedBadge } from '@/components/job/JobParts';
+import { AiModeSwitch, AiMatchBadge } from '@/components/job/AiMatchComponents';
 import SaveJobButton from '@/components/job/SaveJobButton';
 import { SearchBand, BandSelect, FilterSidebar, FilterGroup, RadioList, ResultsHeader, sideSelectCls } from '@/components/job/JobListFilters';
 import { timeAgo } from '@/utils/timeAgo';
@@ -32,6 +33,7 @@ const SORTS = [
 ];
 
 const EMPTY_FILTERS = { work_type: '', skill_id: '', location: '', experience: '', position_level: '', salary: '', sort: 'newest' };
+const ALLOWED_SORTS = new Set(['newest', 'deadline', 'salary', 'match', 'ai_match']);
 
 
 export default function JobsPage() {
@@ -39,15 +41,18 @@ export default function JobsPage() {
   const { user, isCandidate, openLoginModal } = useAuth();
   const qc = useQueryClient();
 
-  // Từ khóa / kỹ năng có thể đến từ trang chủ qua đường dẫn (?keyword=...&skill_id=...)
+  // Từ khóa / kỹ năng có thể đến từ trang chủ qua đường dẫn (?keyword=...&skill_id=...&sort=ai_match)
   const [searchParams] = useSearchParams();
   const initialKeyword = searchParams.get('keyword') || '';
+  const urlSort = searchParams.get('sort') || '';
+  const initialSort = ALLOWED_SORTS.has(urlSort) ? urlSort : 'newest';
 
   const [filters, setFilters] = useState({
     ...EMPTY_FILTERS,
     keyword: initialKeyword,
     skill_id: searchParams.get('skill_id') || '',
     location: searchParams.get('location') || '',
+    sort: initialSort,
     page: 1,
   });
   const [selectedJob, setSelectedJob] = useState(null);
@@ -78,7 +83,7 @@ export default function JobsPage() {
   })();
 
   const { data, isLoading } = useQuery({
-    queryKey: ['jobs', filters],
+    queryKey: ['jobs', filters, user?.id ?? 'guest'],
     queryFn: () => jobApi.getJobs(params),
     keepPreviousData: true,
   });
@@ -119,15 +124,23 @@ export default function JobsPage() {
   });
 
   const jobs = data?.data?.data || [];
-  // Ứng viên đã khai kỹ năng: server trả personalized + độ phù hợp từng tin; mặc định xếp "Phù hợp với bạn" lên đầu
+  // Ứng viên đã khai kỹ năng: server trả personalized + độ phù hợp từng tin; mặc định xếp "Phù hợp với bạn" lên đầu (trừ khi URL chỉ định ?sort=...)
   const personalized = !!data?.data?.personalized;
-  const sorts = personalized ? [{ value: 'match', label: 'Phù hợp với bạn' }, ...SORTS] : SORTS;
+  const isAiSort = filters.sort === 'ai_match';
+  const sorts = personalized
+    ? [{ value: 'match', label: 'Phù hợp với bạn' }, { value: 'ai_match', label: 'Đề xuất AI (ML)' }, ...SORTS]
+    : SORTS;
   const autoSorted = useRef(false);
   useEffect(() => {
     if (!personalized || autoSorted.current) return;
     autoSorted.current = true;
-    if (filters.sort === 'newest') setFilter({ sort: 'match' });
+    if (!urlSort && filters.sort === 'newest') setFilter({ sort: 'match' });
   }, [personalized]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!selectedJob) return;
+    const updated = jobs.find((j) => j.id === selectedJob.id);
+    if (updated) setSelectedJob(updated);
+  }, [jobs]); // eslint-disable-line react-hooks/exhaustive-deps
   const pagination = data?.data?.pagination;
   const skills = skillsRes?.data?.data || [];
 
@@ -245,6 +258,22 @@ export default function JobsPage() {
             sort={filters.sort} sortOptions={sorts} onSort={(v) => setFilter({ sort: v })}
             filtersOpen={filterOpen} onToggleFilters={() => setFilterOpen((o) => !o)} activeCount={activeFilterCount}
           />
+          {personalized && (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white border border-slate-200/80 px-3.5 py-2 shadow-sm">
+              <span className="text-xs text-slate-600 flex items-center gap-1.5">
+                <Icon name="sparkles" className="w-4 h-4 text-primary-600 flex-shrink-0" />
+                {isAiSort
+                  ? 'Đang xếp hạng bằng Mô hình Học máy (AI) theo độ phù hợp với hồ sơ của bạn.'
+                  : 'Chọn nhanh giữa đề xuất cơ bản theo hồ sơ và Đề xuất AI (ML).'}
+              </span>
+              <AiModeSwitch
+                size="sm"
+                mode={isAiSort ? 'ai' : 'rule'}
+                ruleLabel="Phù hợp với bạn (Cơ bản)"
+                onChange={(m) => setFilter({ sort: m === 'ai' ? 'ai_match' : 'match' })}
+              />
+            </div>
+          )}
       {/* Results */}
       {isLoading ? (
         <LoadingSpinner />
@@ -292,6 +321,7 @@ export default function JobsPage() {
                           </span>
                         )}
                       </div>
+                      {isAiSort && job.ai_match && <AiMatchBadge aiMatch={job.ai_match} className="mt-1.5" />}
 
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5">
                         <MetaItem icon="mapPin">{shortLocation(job.location) || 'Toàn quốc'}</MetaItem>
@@ -341,7 +371,12 @@ export default function JobsPage() {
             <div className="hidden lg:block flex-1 min-w-0 sticky top-36 self-start animate-fade-in">
               <div className="card border border-primary-200 shadow-xl bg-white max-h-[calc(100vh-10rem)] overflow-y-auto">
                 <div className="flex items-center justify-between gap-3 pb-3 mb-4 border-b border-gray-100">
-                  <Link to={`/jobs/${selectedJob.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary-700 hover:underline">
+                  <Link
+                    to={isAiSort ? `/jobs/${selectedJob.id}?ai=1` : `/jobs/${selectedJob.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-sm font-medium text-primary-700 hover:underline"
+                  >
                     <Icon name="external" className="w-4 h-4" />Mở trang chi tiết
                   </Link>
                   <button
@@ -353,7 +388,7 @@ export default function JobsPage() {
                     <Icon name="x" className="w-5 h-5" />
                   </button>
                 </div>
-                <JobDetailView compact job={selectedJob} action={applyButton(selectedJob)} />
+                <JobDetailView compact job={selectedJob} action={applyButton(selectedJob)} showAiAnalysis={isAiSort} />
               </div>
             </div>
           )}

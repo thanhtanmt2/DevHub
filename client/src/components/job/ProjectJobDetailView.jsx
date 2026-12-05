@@ -5,6 +5,7 @@ import {
   EXPERIENCE_LABELS, formatMoney, formatDate, deadlineInfo, postedText,
 } from '@/utils/jobMeta';
 import { DeadlineChip, JobSection, InfoList, SkillList } from '@/components/job/JobParts';
+import { AiMatchAnalysisPanel } from '@/components/job/AiMatchComponents';
 
 // "3 tháng 5 ngày" giữa hai ngày; trả về chuỗi rỗng nếu thiếu dữ liệu
 function durationText(start, end) {
@@ -19,7 +20,7 @@ function durationText(start, end) {
 }
 
 // Chi tiết một vị trí dự án thời vụ (trang chi tiết + khung xem nhanh ở danh sách)
-export default function ProjectJobDetailView({ job, action, compact = false }) {
+export default function ProjectJobDetailView({ job, action, compact = false, showAiAnalysis = false }) {
   const project = job.Project;
   const expired = deadlineInfo(job.deadline).expired;
   const closed = job.status !== 'OPEN';
@@ -88,6 +89,8 @@ export default function ProjectJobDetailView({ job, action, compact = false }) {
           </div>
         )}
       </div>
+
+      <AiMatchAnalysisPanel aiMatch={job.ai_match} forceOpen={showAiAnalysis} />
 
       <div className={compact ? 'space-y-6' : 'grid grid-cols-1 lg:grid-cols-3 gap-6 items-start'}>
         <div className={`${compact ? '' : 'lg:col-span-2 card !p-6'} space-y-7`}>

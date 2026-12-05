@@ -3,15 +3,18 @@ import Icon, { IconBadge } from '@/components/common/Icon';
 import { SkillTag } from '@/components/common/Badges';
 import SaveJobButton from '@/components/job/SaveJobButton';
 import { deadlineInfo, formatMoney } from '@/utils/jobMeta';
+import { AiMatchBadge } from '@/components/job/AiMatchComponents';
 
 // Thẻ vị trí dự án thời vụ (trang chủ, dashboard ứng viên): tên vị trí, dự án, thù lao, hạn nộp, kỹ năng
-export default function ProjectCard({ job }) {
+export default function ProjectCard({ job, showAiBadge = false }) {
   const due = deadlineInfo(job.deadline);
+  const hasAi = showAiBadge && !!job.ai_match;
   return (
     <Link
-      to={`/projects/${job.id}`}
+      to={hasAi ? `/projects/${job.id}?ai=1` : `/projects/${job.id}`}
       className="group flex flex-col h-full bg-white rounded-2xl border border-slate-200 p-5 shadow-soft transition-all duration-300 hover:shadow-lift hover:-translate-y-1 hover:border-primary-300"
     >
+      {hasAi && <AiMatchBadge aiMatch={job.ai_match} className="mb-2.5 self-start" />}
       <div className="flex items-start gap-3.5">
         <IconBadge name="folder" tone="blue" size="lg" shape="square" className="!w-12 !h-12" />
         <div className="min-w-0 flex-1">
