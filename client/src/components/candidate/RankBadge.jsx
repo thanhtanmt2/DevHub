@@ -101,12 +101,9 @@ export function RankCard({ rank, tiers = [] }) {
           )}
           {rank.next ? (
             <div className="mt-3">
-              <div className="flex items-center justify-between text-xs font-medium text-slate-500 mb-1">
+              <div className="flex items-center justify-between text-xs font-medium text-slate-500">
                 <span>Cần thêm <strong className="text-slate-700">{rank.next.need}</strong> điểm để lên hạng <strong className="text-slate-700">{rank.next.name}</strong></span>
-                <span><strong className="text-slate-700">{pts}</strong>/{rank.next.target} điểm</span>
-              </div>
-              <div className="h-2 rounded-full bg-slate-100 overflow-hidden" role="progressbar" aria-valuenow={rank.progress} aria-valuemin={0} aria-valuemax={100}>
-                <div className={`h-full rounded-full ${st.bar} transition-all duration-500`} style={{ width: `${Math.max(rank.progress, 4)}%` }} />
+                <span>Điểm tích lũy: <strong className="text-slate-700">{pts}</strong></span>
               </div>
             </div>
           ) : (
@@ -115,15 +112,23 @@ export function RankCard({ rank, tiers = [] }) {
         </div>
       </div>
 
-      {/* Bậc thang các hạng */}
+      {/* Bậc thang các hạng: đường nối giữa 2 mốc được tô theo số điểm đã đi được trong đoạn đó */}
       {tiers.length > 0 && (
         <ol className="mt-5 grid grid-cols-5 gap-2" aria-label="Các hạng danh hiệu">
           {tiers.map((t, i) => {
             const reached = i <= rank.tier.level;
             const ts = style(t.key);
+            const nextTier = tiers[i + 1];
+            const segFill = nextTier ? Math.min(1, Math.max(0, (pts - t.min) / (nextTier.min - t.min))) : 0;
             return (
-              <li key={t.key} className="text-center" title={t.desc}>
-                <span className={`mx-auto w-9 h-9 rounded-full flex items-center justify-center ${reached ? `bg-gradient-to-br ${ts.grad} text-white shadow` : 'bg-slate-100 text-slate-300'} ${i === rank.tier.level ? 'ring-2 ring-offset-2 ring-primary-400' : ''}`}>
+              <li key={t.key} className="relative text-center" title={t.desc}>
+                {nextTier && (
+                  // Nối từ tâm mốc này sang tâm mốc kế (rộng 1 cột + khoảng cách gap-2)
+                  <span aria-hidden="true" className="absolute top-4 left-1/2 h-1 w-[calc(100%_+_0.5rem)] rounded-full bg-slate-100 overflow-hidden">
+                    <span className={`block h-full ${st.bar} transition-all duration-500`} style={{ width: `${segFill * 100}%` }} />
+                  </span>
+                )}
+                <span className={`relative z-10 mx-auto w-9 h-9 rounded-full flex items-center justify-center ${reached ? `bg-gradient-to-br ${ts.grad} text-white shadow` : 'bg-slate-100 text-slate-300'} ${i === rank.tier.level ? 'ring-2 ring-offset-2 ring-primary-400' : ''}`}>
                   <Icon name={ts.iconName} className="w-[18px] h-[18px]" />
                 </span>
                 <p className={`mt-1.5 text-[11px] font-semibold leading-tight ${reached ? 'text-slate-700' : 'text-slate-400'}`}>{t.name}</p>
