@@ -24,6 +24,11 @@ module.exports = (sequelize, DataTypes) => {
       type: DataTypes.STRING(500),
       allowNull: true,
     },
+    // Giờ rảnh nhận phỏng vấn: null = chưa đặt (mọi giờ đều mở); xem utils/interviewAvailability.js
+    availability: {
+      type: DataTypes.JSONB,
+      allowNull: true,
+    },
     share_token: {
       type: DataTypes.STRING(100),
       defaultValue: DataTypes.UUIDV4,

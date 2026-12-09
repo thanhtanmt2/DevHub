@@ -16,6 +16,8 @@ import {
   toLocalTimeInput,
   addMinutesToTimeStr,
 } from '@/utils/applicationStatus';
+import { isSlotAvailable } from '@/utils/interviewAvailability';
+import { AvailabilityModal, AvailabilitySummary } from '@/components/interview/AvailabilityEditor';
 
 export default function ScheduleInterviewPage() {
   const { projectId, appId } = useParams();
@@ -65,6 +67,8 @@ export default function ScheduleInterviewPage() {
   const [showQuickCreate, setShowQuickCreate] = useState(false);
   const [newInterviewer, setNewInterviewer] = useState({ name: '', title: '', email: '', default_meet_url: '' });
   const [creatingInterviewer, setCreatingInterviewer] = useState(false);
+  const [showAvailability, setShowAvailability] = useState(false);
+  const [savingAvailability, setSavingAvailability] = useState(false);
 
   useEffect(() => {
     if (app && !initialized) {
@@ -111,7 +115,7 @@ export default function ScheduleInterviewPage() {
       toast.error('Vui lòng nhập tên người phỏng vấn');
       return;
     }
-    if (!/^[^s@]+@[^s@]+.[^s@]+$/.test(newInterviewer.email.trim())) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newInterviewer.email.trim())) {
       toast.error('Vui lòng nhập email hợp lệ của người phỏng vấn (dùng để báo lịch và nhắc trước giờ)');
       return;
     }
@@ -165,6 +169,19 @@ export default function ScheduleInterviewPage() {
       return { status: 'PAST', reason: 'Đã qua giờ này' };
     }
 
+    // Ngoài giờ rảnh người phỏng vấn đã đặt thì khóa (giữ nguyên giờ đã xếp trước đó để vẫn sửa được link/ghi chú)
+    const isCurrentTime =
+      app.interview_time && new Date(app.interview_time).getTime() === startMs && app.interviewer_id === selectedInterviewer?.id;
+    if (
+      !isCurrentTime &&
+      !isSlotAvailable(selectedInterviewer?.availability, form.interview_date, timeStr, Number(form.interview_duration) || 30)
+    ) {
+      return {
+        status: 'OUTSIDE',
+        reason: `Ngoài giờ rảnh của "${effectiveInterviewerName}". Bấm "Chỉnh giờ rảnh" nếu cần mở thêm giờ cho ngày này.`,
+      };
+    }
+
     let otherRoomMatch = null;
     for (const other of sameDayInterviews) {
       const oStart = new Date(other.interview_time).getTime();
@@ -204,7 +221,30 @@ export default function ScheduleInterviewPage() {
   const selectedTimeCheck = form.interview_time ? checkSlotConflict(form.interview_time) : null;
   const hasHardConflict =
     selectedTimeCheck?.status === 'CONFLICT_CANDIDATE' ||
-    selectedTimeCheck?.status === 'CONFLICT_INTERVIEWER';
+    selectedTimeCheck?.status === 'CONFLICT_INTERVIEWER' ||
+    selectedTimeCheck?.status === 'OUTSIDE';
+  // Ngày đang chọn không còn khung giờ nào nằm trong giờ rảnh của người phỏng vấn
+  const dayFullyClosed =
+    !!selectedInterviewer?.availability &&
+    !!form.interview_date &&
+    INTERVIEW_SLOT_GROUPS.every((g) =>
+      g.slots.every((s) => !isSlotAvailable(selectedInterviewer.availability, form.interview_date, s, Number(form.interview_duration) || 30))
+    );
+
+  const handleSaveAvailability = async (availability) => {
+    if (!selectedInterviewer) return;
+    setSavingAvailability(true);
+    try {
+      await projectJobApi.updateInterviewer(selectedInterviewer.id, { availability });
+      await qc.invalidateQueries({ queryKey: ['admin-interviews'] });
+      toast.success(`Đã lưu giờ rảnh của ${selectedInterviewer.name}`);
+      setShowAvailability(false);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Không lưu được giờ rảnh');
+    } finally {
+      setSavingAvailability(false);
+    }
+  };
 
   const backUrl = `/admin/projects/${projectId}/jobs${job?.id ? `?job=${job.id}` : ''}`;
 
@@ -564,8 +604,23 @@ export default function ScheduleInterviewPage() {
                   ✓ Ứng viên sẽ tự chọn ngày & khung giờ trên lịch trống của {effectiveInterviewerName}
                 </p>
                 <p>
-                  Hệ thống tự động khóa các khung giờ mà <strong>{effectiveInterviewerName}</strong> đã có lịch phỏng vấn khác, chỉ cho phép ứng viên chọn khung giờ còn trống ({form.interview_duration} phút/ca) và tự động chốt lịch ngay khi ứng viên bấm chọn.
+                  Hệ thống tự động khóa các khung giờ mà <strong>{effectiveInterviewerName}</strong> đã có lịch phỏng vấn khác hoặc nằm ngoài giờ rảnh, chỉ cho phép ứng viên chọn khung giờ còn trống ({form.interview_duration} phút/ca) và tự động chốt lịch ngay khi ứng viên bấm chọn.
                 </p>
+                {selectedInterviewer && (
+                  <div className="flex flex-wrap items-start justify-between gap-2 border-t border-emerald-200/70 pt-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold">Giờ rảnh của {effectiveInterviewerName}:</p>
+                      <AvailabilitySummary availability={selectedInterviewer.availability} />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowAvailability(true)}
+                      className="font-semibold text-primary-700 hover:text-primary-800 hover:underline"
+                    >
+                      {selectedInterviewer.availability ? 'Chỉnh giờ rảnh' : 'Đặt giờ rảnh'}
+                    </button>
+                  </div>
+                )}
               </div>
             ) : (
             /* Bảng chọn nhanh khung giờ */
@@ -581,6 +636,9 @@ export default function ScheduleInterviewPage() {
                   <span className="inline-flex items-center gap-1 text-emerald-700">
                     <span className="w-3 h-3 rounded-sm bg-white border border-emerald-400 inline-block" />Trống
                   </span>
+                  <span className="inline-flex items-center gap-1 text-slate-500">
+                    <span className="w-3 h-3 rounded-sm bg-slate-100 border border-slate-300 inline-block" />Ngoài giờ rảnh
+                  </span>
                   <span className="inline-flex items-center gap-1 text-amber-700">
                     <span className="w-3 h-3 rounded-sm bg-amber-100 border border-amber-400 inline-block" />Có ca người khác
                   </span>
@@ -589,6 +647,31 @@ export default function ScheduleInterviewPage() {
                   </span>
                 </div>
               </div>
+
+              {selectedInterviewer && (
+                <div className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5">
+                  <div className="flex min-w-0 items-start gap-2">
+                    <Icon name="calendar" className="w-4 h-4 mt-0.5 flex-shrink-0 text-emerald-600" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-slate-700">Giờ rảnh của {effectiveInterviewerName}</p>
+                      <AvailabilitySummary availability={selectedInterviewer.availability} />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAvailability(true)}
+                    className="text-xs font-semibold text-primary-700 hover:text-primary-800 hover:underline"
+                  >
+                    {selectedInterviewer.availability ? 'Chỉnh giờ rảnh' : 'Đặt giờ rảnh'}
+                  </button>
+                </div>
+              )}
+
+              {dayFullyClosed && (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  {effectiveInterviewerName} không nhận phỏng vấn trong ngày này. Hãy chọn ngày khác, hoặc bấm “Chỉnh giờ rảnh” để mở thêm giờ.
+                </p>
+              )}
 
               {INTERVIEW_SLOT_GROUPS.map((group) => (
                 <div key={group.label} className="space-y-1.5">
@@ -600,7 +683,8 @@ export default function ScheduleInterviewPage() {
                       const isBlocked =
                         check.status === 'CONFLICT_CANDIDATE' ||
                         check.status === 'CONFLICT_INTERVIEWER' ||
-                        check.status === 'PAST';
+                        check.status === 'PAST' ||
+                        check.status === 'OUTSIDE';
                       const isOtherRoom = check.status === 'OTHER_INTERVIEWER';
                       const endStr = addMinutesToTimeStr(slot, Number(form.interview_duration) || 30);
 
@@ -617,6 +701,8 @@ export default function ScheduleInterviewPage() {
                               : isBlocked
                               ? check.status === 'PAST'
                                 ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed line-through'
+                                : check.status === 'OUTSIDE'
+                                ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
                                 : 'bg-red-50 text-red-700 border-red-200 cursor-not-allowed'
                               : isOtherRoom
                               ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
@@ -629,6 +715,8 @@ export default function ScheduleInterviewPage() {
                               ? 'Bận PV'
                               : check.status === 'CONFLICT_CANDIDATE'
                               ? 'UV bận'
+                              : check.status === 'OUTSIDE'
+                              ? 'Khóa'
                               : isOtherRoom
                               ? 'Ca khác'
                               : `→ ${endStr}`}
@@ -646,7 +734,9 @@ export default function ScheduleInterviewPage() {
               <div className="bg-red-50 border border-red-300 text-red-800 rounded-xl p-3.5 text-xs font-medium flex items-start gap-2">
                 <Icon name="alert" className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-bold">Không thể đặt khung giờ này (Trùng lịch!):</p>
+                  <p className="font-bold">
+                    {selectedTimeCheck.status === 'OUTSIDE' ? 'Không thể đặt khung giờ này:' : 'Không thể đặt khung giờ này (Trùng lịch!):'}
+                  </p>
                   <p>{selectedTimeCheck.reason}</p>
                 </div>
               </div>
@@ -880,6 +970,22 @@ export default function ScheduleInterviewPage() {
         </aside>
       </form>
       </div>
+
+      <AvailabilityModal
+        open={showAvailability && !!selectedInterviewer}
+        onClose={() => setShowAvailability(false)}
+        ownerName={selectedInterviewer?.name}
+        availability={selectedInterviewer?.availability}
+        bookings={allInterviews
+          .filter((i) => i.status === 'INTERVIEW' && i.interview_time && i.id !== app.id && belongsToInterviewer(i, selectedInterviewer))
+          .map((i) => ({
+            start: i.interview_time,
+            duration: i.interview_duration || 30,
+            label: i.CandidateProfile?.User?.full_name || 'Ứng viên',
+          }))}
+        saving={savingAvailability}
+        onSave={handleSaveAvailability}
+      />
     </div>
   );
 }

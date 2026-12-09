@@ -15,6 +15,7 @@ import {
   toLocalTimeInput,
   addMinutesToTimeStr,
 } from '@/utils/applicationStatus';
+import { isSlotAvailable } from '@/utils/interviewAvailability';
 
 const STATUS_LABELS = APPLICATION_STATUS_LABELS;
 const STATUS_COLORS = APPLICATION_STATUS_COLORS;
@@ -331,14 +332,18 @@ export default function MyApplicationsPage() {
                                 />
                               );
 
-                              const checkCandidateSlot = (timeStr) => {
-                                if (!pickDate || !timeStr) return { status: 'FREE' };
-                                const startMs = new Date(`${pickDate}T${timeStr}:00`).getTime();
+                              const checkCandidateSlot = (timeStr, dateStr = pickDate) => {
+                                if (!dateStr || !timeStr) return { status: 'FREE' };
+                                const startMs = new Date(`${dateStr}T${timeStr}:00`).getTime();
                                 if (isNaN(startMs)) return { status: 'FREE' };
                                 const endMs = startMs + durationMin * 60000;
 
                                 if (startMs < Date.now() - 60000) {
                                   return { status: 'PAST', reason: 'Đã qua giờ này' };
+                                }
+                                // Người phỏng vấn chỉ nhận phỏng vấn trong giờ rảnh họ đã đặt
+                                if (!isSlotAvailable(slotData?.interviewer_availability, dateStr, timeStr, durationMin)) {
+                                  return { status: 'OUTSIDE', reason: 'Ngoài giờ rảnh của người phỏng vấn' };
                                 }
 
                                 for (const b of busySlots) {
@@ -378,10 +383,17 @@ export default function MyApplicationsPage() {
                                 setRescheduleNote(app.candidate_reschedule_note || '');
                               };
 
+                              // Ngày còn ít nhất 1 khung giờ chọn được (chỉ tính khi đã tải lịch của người phỏng vấn)
+                              const dayHasFreeSlot = (dateStr) =>
+                                !slotData ||
+                                INTERVIEW_SLOT_GROUPS.some((g) => g.slots.some((s) => checkCandidateSlot(s, dateStr).status === 'FREE'));
+
                               const next7Days = Array.from({ length: 7 }, (_, idx) => {
                                 const d = new Date(Date.now() + idx * 86400000);
+                                const dateStr = toLocalDateInput(d);
                                 return {
-                                  dateStr: toLocalDateInput(d),
+                                  dateStr,
+                                  hasFree: dayHasFreeSlot(dateStr),
                                   label:
                                     idx === 0
                                       ? 'Hôm nay'
@@ -517,10 +529,13 @@ export default function MyApplicationsPage() {
                                                     setPickDate(d.dateStr);
                                                     setPickTime('');
                                                   }}
+                                                  title={d.hasFree ? undefined : 'Không còn khung giờ trống trong ngày này'}
                                                   className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all ${
                                                     pickDate === d.dateStr
                                                       ? 'bg-primary-600 text-white border-primary-600 shadow-sm'
-                                                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-primary-300'
+                                                      : d.hasFree
+                                                      ? 'bg-slate-50 text-slate-700 border-slate-200 hover:border-primary-300'
+                                                      : 'bg-white text-slate-300 border-slate-100 line-through hover:border-slate-200'
                                                   }`}
                                                 >
                                                   {d.label}
@@ -549,6 +564,11 @@ export default function MyApplicationsPage() {
                                             </p>
                                           ) : (
                                             <div className="space-y-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                                              {!dayHasFreeSlot(pickDate) && (
+                                                <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                                                  Ngày này không còn khung giờ nào để chọn (người phỏng vấn không nhận phỏng vấn hoặc đã kín lịch). Vui lòng chọn ngày khác.
+                                                </p>
+                                              )}
                                               {INTERVIEW_SLOT_GROUPS.map((group) => (
                                                 <div key={group.label} className="space-y-1">
                                                   <p className="text-[11px] font-bold text-slate-500">{group.label}</p>
@@ -571,6 +591,8 @@ export default function MyApplicationsPage() {
                                                               : isBlocked
                                                               ? check.status === 'PAST'
                                                                 ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed line-through'
+                                                                : check.status === 'OUTSIDE'
+                                                                ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
                                                                 : 'bg-red-50 text-red-600 border-red-200 cursor-not-allowed'
                                                               : 'bg-white text-slate-700 border-emerald-200 hover:border-primary-400 hover:bg-primary-50/40'
                                                           }`}
@@ -583,6 +605,8 @@ export default function MyApplicationsPage() {
                                                               ? 'Trùng lịch'
                                                               : check.status === 'PAST'
                                                               ? 'Đã qua'
+                                                              : check.status === 'OUTSIDE'
+                                                              ? 'Khóa'
                                                               : `→ ${endStr}`}
                                                           </div>
                                                         </button>

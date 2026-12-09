@@ -17,6 +17,7 @@ import {
 } from '@/utils/applicationStatus';
 import { EXPERIENCE_LABELS, formatDate, formatMoney } from '@/utils/jobMeta';
 import { awaitingScore, groupInterviews, matchInterviewSearch } from '@/utils/interviewSchedule';
+import { AvailabilityModal, AvailabilitySummary } from '@/components/interview/AvailabilityEditor';
 
 const DEFAULT_CRITERIA_SCORES = {
   technical: 7,
@@ -51,6 +52,7 @@ export default function InterviewerPortalPage() {
   const [filterTab, setFilterTab] = useState('ALL'); // 'ALL' | 'PENDING_EVAL' | 'EVALUATED'
   const [searchQuery, setSearchQuery] = useState('');
   const [showJobDetails, setShowJobDetails] = useState(false);
+  const [showAvailability, setShowAvailability] = useState(false);
 
   // State chấm điểm của hồ sơ đang chọn
   const [scores, setScores] = useState(DEFAULT_CRITERIA_SCORES);
@@ -126,6 +128,29 @@ export default function InterviewerPortalPage() {
       toast.error(err.response?.data?.message || 'Không thể lưu kết quả phỏng vấn');
     },
   });
+
+  const availabilityMutation = useMutation({
+    mutationFn: (availability) => projectJobApi.updateInterviewerAvailability(token, availability),
+    onSuccess: (res) => {
+      toast.success(res.data?.message || 'Đã lưu giờ rảnh');
+      setShowAvailability(false);
+      qc.invalidateQueries({ queryKey: ['interviewer-portal', token] });
+    },
+    onError: (err) => toast.error(err.response?.data?.message || 'Không lưu được giờ rảnh'),
+  });
+
+  // Các ca đã xếp giờ, để khi chỉnh giờ rảnh theo ngày thấy ngay ca nào đang nằm trong ngày đó
+  const bookings = useMemo(
+    () =>
+      applications
+        .filter((a) => a.status === 'INTERVIEW' && a.interview_time)
+        .map((a) => ({
+          start: a.interview_time,
+          duration: a.interview_duration || 30,
+          label: a.CandidateProfile?.User?.full_name || 'Ứng viên',
+        })),
+    [applications]
+  );
 
   const avgScore = useMemo(() => {
     const vals = criteriaList.map((c) => Number(scores[c.key]) || 0);
@@ -257,6 +282,41 @@ export default function InterviewerPortalPage() {
             )}
           </div>
         </PageBanner>
+
+        {/* Giờ rảnh nhận phỏng vấn: ngoài các giờ này ứng viên và Ban quản lý không đặt được lịch */}
+        <section className="card !p-4 flex flex-wrap items-start justify-between gap-4">
+          <div className="flex min-w-0 items-start gap-3">
+            <IconBadge name="clock" tone={interviewer.availability ? 'emerald' : 'amber'} />
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold text-slate-900">Giờ rảnh nhận phỏng vấn</h2>
+              {interviewer.availability ? (
+                <AvailabilitySummary availability={interviewer.availability} className="mt-1" />
+              ) : (
+                <p className="mt-1 text-xs text-amber-800">
+                  Bạn chưa đặt giờ rảnh nên ứng viên có thể chọn bất kỳ khung giờ nào trong ngày. Hãy đặt các giờ bạn có thể phỏng vấn để những giờ còn lại được khóa.
+                </p>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowAvailability(true)}
+            className="btn-primary inline-flex items-center gap-1.5 !py-2 text-sm"
+          >
+            <Icon name="calendar" className="w-4 h-4" />
+            {interviewer.availability ? 'Chỉnh giờ rảnh' : 'Đặt giờ rảnh'}
+          </button>
+        </section>
+
+        <AvailabilityModal
+          open={showAvailability}
+          onClose={() => setShowAvailability(false)}
+          ownerName={interviewer.name}
+          availability={interviewer.availability}
+          bookings={bookings}
+          saving={availabilityMutation.isPending}
+          onSave={(availability) => availabilityMutation.mutate(availability)}
+        />
 
         {applications.length === 0 ? (
           <div className="card text-center py-16">

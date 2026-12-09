@@ -14,6 +14,7 @@ const { escapeHtml, safeHref } = require('../utils/escapeHtml');
 const { logActivity } = require('../utils/activityLogger');
 const { createNotification, notifyAdmins } = require('./notificationController');
 const { notifyInterviewer, isValidEmail, normalizeEmail } = require('../utils/interviewMailer');
+const { normalizeAvailability, assertWithinAvailability } = require('../utils/interviewAvailability');
 
 // Bộ 5 tiêu chí chuẩn đánh giá phỏng vấn ứng viên dự án IT (thang điểm 1–10)
 const INTERVIEW_CRITERIA = [
@@ -706,6 +707,10 @@ exports.adminScheduleInterview = async (req, res, next) => {
       if (startMs < Date.now() - 60000) throw new AppError('Không thể đặt lịch phỏng vấn vào thời gian trong quá khứ. Vui lòng chọn thời gian sắp tới.', 400);
       endMs = startMs + durationMin * 60000;
 
+      // Giờ mới phải nằm trong giờ rảnh của người phỏng vấn; giữ nguyên giờ cũ (chỉ sửa link/ghi chú) thì không chặn
+      const keepsSameTime =
+        previousTime && new Date(previousTime).getTime() === startMs && application.interviewer_id === interviewer.id;
+      if (!keepsSameTime) assertWithinAvailability(interviewer, startMs, durationMin);
       await assertNoInterviewConflict({
         applicationId: application.id,
         interviewerId: interviewer.id,
@@ -992,7 +997,7 @@ exports.adminUpdateInterviewer = async (req, res, next) => {
     const interviewer = await Interviewer.findByPk(req.params.id);
     if (!interviewer) throw new AppError('Không tìm thấy người phỏng vấn', 404);
 
-    const { name, title, email, default_meet_url, is_active } = req.body;
+    const { name, title, email, default_meet_url, is_active, availability } = req.body;
     const cleanName = name !== undefined ? (name || '').trim() : interviewer.name;
     if (!cleanName) throw new AppError('Tên người phỏng vấn không được để trống', 400);
     if (email !== undefined && !isValidEmail(email)) {
@@ -1015,6 +1020,7 @@ exports.adminUpdateInterviewer = async (req, res, next) => {
       email: email !== undefined ? normalizeEmail(email) : interviewer.email,
       default_meet_url: default_meet_url !== undefined ? ((default_meet_url || '').trim() || null) : interviewer.default_meet_url,
       is_active: is_active !== undefined ? Boolean(is_active) : interviewer.is_active,
+      availability: availability !== undefined ? normalizeAvailability(availability) : interviewer.availability,
     });
 
     // Đồng bộ tên hiển thị trên các lịch phỏng vấn của người này
@@ -1151,10 +1157,31 @@ exports.getInterviewerPortal = async (req, res, next) => {
           name: interviewer.name,
           title: interviewer.title,
           default_meet_url: interviewer.default_meet_url,
+          availability: interviewer.availability || null,
         },
         criteria: INTERVIEW_CRITERIA,
         applications,
       },
+    });
+  } catch (error) { next(error); }
+};
+
+// PUT /api/project-jobs/interviewer-portal/:token/availability — Người phỏng vấn tự đặt giờ rảnh nhận phỏng vấn
+// (mặc định theo tuần + chỉnh tay từng ngày; gửi null để bỏ giới hạn, mọi giờ đều mở)
+exports.updateInterviewerAvailability = async (req, res, next) => {
+  try {
+    const token = (req.params.token || '').trim();
+    const interviewer = token ? await Interviewer.findOne({ where: { share_token: token } }) : null;
+    if (!interviewer) throw new AppError('Đường dẫn chia sẻ không tồn tại hoặc đã được làm mới', 404);
+    if (req.body?.availability === undefined) throw new AppError('Thiếu dữ liệu giờ rảnh', 400);
+
+    await interviewer.update({ availability: normalizeAvailability(req.body.availability) });
+    res.json({
+      success: true,
+      data: { availability: interviewer.availability },
+      message: interviewer.availability
+        ? 'Đã lưu giờ rảnh. Ứng viên và Ban quản lý chỉ xếp được lịch trong các giờ này.'
+        : 'Đã bỏ giới hạn giờ rảnh: mọi khung giờ đều có thể được xếp lịch.',
     });
   } catch (error) { next(error); }
 };
@@ -1345,6 +1372,7 @@ exports.candidateGetInterviewSlots = async (req, res, next) => {
         interviewer_name: interviewerName,
         interviewer_title: interviewer.title || null,
         interviewer_email: interviewer.email || null,
+        interviewer_availability: interviewer.availability || null,
         interview_duration: durationMin,
         current_interview_time: application.interview_time,
         busy_slots: busySlots,
@@ -1420,7 +1448,8 @@ exports.candidateRespondInterview = async (req, res, next) => {
       const durationMin = application.interview_duration || 30;
       const endMs = startMs + durationMin * 60000;
 
-      // Kiểm tra chống trùng lịch với người phỏng vấn & lịch khác của ứng viên
+      // Chỉ được chọn trong giờ rảnh người phỏng vấn đã đặt, rồi kiểm tra chống trùng lịch với người phỏng vấn & lịch khác của ứng viên
+      assertWithinAvailability(interviewer, startMs, durationMin, { forCandidate: true });
       await assertNoInterviewConflict({
         applicationId: application.id,
         interviewerId,

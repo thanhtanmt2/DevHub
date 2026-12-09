@@ -136,6 +136,7 @@ const startServer = async () => {
         ADD COLUMN IF NOT EXISTS interview_evaluated_at TIMESTAMP WITH TIME ZONE;`,
       `ALTER TABLE payments ADD COLUMN IF NOT EXISTS proof_image_url VARCHAR(500);`,
       `ALTER TABLE interviewers ADD COLUMN IF NOT EXISTS email VARCHAR(255);`,
+      `ALTER TABLE interviewers ADD COLUMN IF NOT EXISTS availability JSONB;`,
       `ALTER TABLE project_applications ADD COLUMN IF NOT EXISTS interview_reminder_sent_at TIMESTAMP WITH TIME ZONE;`,
     ];
     for (const sql of schemaPatches) {

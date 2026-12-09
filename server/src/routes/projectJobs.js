@@ -5,6 +5,7 @@ const projectJobCtrl = require('../controllers/projectJobController');
 // Public — Cổng thông tin & chấm điểm dành cho Người phỏng vấn qua link share
 router.get('/interviewer-portal/:token', projectJobCtrl.getInterviewerPortal);
 router.post('/interviewer-portal/:token/applications/:appId/evaluate', projectJobCtrl.submitInterviewerEvaluation);
+router.put('/interviewer-portal/:token/availability', projectJobCtrl.updateInterviewerAvailability);
 
 // Public
 router.get('/', optionalAuth, projectJobCtrl.getProjectJobs);

@@ -9,8 +9,9 @@ import PageBanner from '@/components/common/PageBanner';
 import { useConfirm } from '@/components/common/ConfirmDialog';
 import { INTERVIEW_CRITERIA, INTERVIEW_RESULT_META } from '@/utils/applicationStatus';
 import { awaitingScore, groupInterviews, matchInterviewSearch } from '@/utils/interviewSchedule';
+import { AvailabilityModal, AvailabilitySummary } from '@/components/interview/AvailabilityEditor';
 
-const EMAIL_RE = /^[^s@]+@[^s@]+.[^s@]+$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function ManageInterviewersPage() {
   const navigate = useNavigate();
@@ -25,6 +26,7 @@ export default function ManageInterviewersPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [showPast, setShowPast] = useState(false); // nhóm "Đã qua" thu gọn mặc định
   const [showCriteriaInfo, setShowCriteriaInfo] = useState(false);
+  const [availabilityForId, setAvailabilityForId] = useState(null); // người đang mở hộp thoại giờ rảnh
 
   useEffect(() => {
     document.title = 'Quản lý Người phỏng vấn & Link chấm kết quả | DevHub';
@@ -58,6 +60,17 @@ export default function ManageInterviewersPage() {
     },
     onError: (err) => toast.error(err.response?.data?.message || 'Không thể cập nhật'),
   });
+
+  const availabilityMutation = useMutation({
+    mutationFn: ({ id, availability }) => projectJobApi.updateInterviewer(id, { availability }),
+    onSuccess: (_res, { availability }) => {
+      toast.success(availability ? 'Đã lưu giờ rảnh của người phỏng vấn' : 'Đã bỏ giới hạn giờ rảnh: mọi khung giờ đều mở');
+      qc.invalidateQueries({ queryKey: ['admin-interviews'] });
+      setAvailabilityForId(null);
+    },
+    onError: (err) => toast.error(err.response?.data?.message || 'Không lưu được giờ rảnh'),
+  });
+  const availabilityPerson = interviewers.find((p) => p.id === availabilityForId) || null;
 
   const regenTokenMutation = useMutation({
     mutationFn: (id) => projectJobApi.regenerateInterviewerToken(id),
@@ -465,11 +478,22 @@ export default function ManageInterviewersPage() {
                                 </a>
                               </p>
                             )}
+                            <div className="mt-1.5 flex items-start gap-1.5">
+                              <Icon name="clock" className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-slate-400" />
+                              <AvailabilitySummary availability={person.availability} />
+                            </div>
                           </div>
                           <div
                             className="flex items-center gap-1.5 flex-shrink-0"
                             onClick={(e) => e.stopPropagation()}
                           >
+                            <button
+                              type="button"
+                              onClick={() => setAvailabilityForId(person.id)}
+                              className="px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-50 hover:bg-emerald-100 text-emerald-700"
+                            >
+                              Giờ rảnh
+                            </button>
                             <button
                               type="button"
                               onClick={() => {
@@ -829,6 +853,29 @@ export default function ManageInterviewersPage() {
           </div>
         )}
       </div>
+
+      <AvailabilityModal
+        open={!!availabilityPerson}
+        onClose={() => setAvailabilityForId(null)}
+        ownerName={availabilityPerson?.name}
+        availability={availabilityPerson?.availability}
+        bookings={allInterviews
+          .filter(
+            (i) =>
+              availabilityPerson &&
+              i.status === 'INTERVIEW' &&
+              i.interview_time &&
+              (i.interviewer_id === availabilityPerson.id ||
+                (!i.interviewer_id && (i.interviewer_name || '').toLowerCase() === availabilityPerson.name.toLowerCase()))
+          )
+          .map((i) => ({
+            start: i.interview_time,
+            duration: i.interview_duration || 30,
+            label: i.CandidateProfile?.User?.full_name || 'Ứng viên',
+          }))}
+        saving={availabilityMutation.isPending}
+        onSave={(availability) => availabilityMutation.mutate({ id: availabilityPerson.id, availability })}
+      />
     </div>
   );
 }

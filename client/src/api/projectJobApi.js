@@ -9,6 +9,8 @@ export const projectJobApi = {
   getInterviewerPortal: (token) => api.get(`/project-jobs/interviewer-portal/${token}`),
   submitInterviewerEvaluation: (token, appId, data) =>
     api.post(`/project-jobs/interviewer-portal/${token}/applications/${appId}/evaluate`, data),
+  updateInterviewerAvailability: (token, availability) =>
+    api.put(`/project-jobs/interviewer-portal/${token}/availability`, { availability }),
 
   // Candidate
   applyProjectJob: (id, data) => api.post(`/project-jobs/${id}/apply`, data),

@@ -49,7 +49,15 @@ async function sendViaSmtp({ to, subject, html }) {
   });
 }
 
-const sendEmail = async (mail) => (process.env.BREVO_API_KEY ? sendViaBrevo(mail) : sendViaSmtp(mail));
+const sendEmail = async (mail) => {
+  // EMAIL_DISABLED=true (chạy thử / kiểm thử): chặn mọi thư ở đây, kể cả thư gửi trực tiếp không qua hàng đợi thông báo,
+  // để dữ liệu mẫu (vd. dev1@gmail.com) không nhận thư thật
+  if (process.env.EMAIL_DISABLED === 'true') {
+    console.log(`[Mailer] EMAIL_DISABLED: bỏ qua thư "${mail?.subject}" gửi tới ${mail?.to}`);
+    return;
+  }
+  return process.env.BREVO_API_KEY ? sendViaBrevo(mail) : sendViaSmtp(mail);
+};
 
 sendEmail.isConfigured = isConfigured;
 
