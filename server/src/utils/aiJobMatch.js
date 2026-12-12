@@ -9,7 +9,7 @@ const { getEvidenceForProfiles } = require('./skillEvidence');
 //   - TF-IDF Word (1–2 gram) & Char (3–5 gram) Cosine Similarity
 //   - 14 đặc trưng nghiệp vụ IT (kỹ năng, kinh nghiệm, nhóm ngành nghề, độ dài...)
 //   - StandardScaler + Logistic Regression Softmax (3 lớp: No Fit / Potential Fit / Good Fit)
-// Chạy song song và độc lập với jobMatch.js (rule-based cũ), không làm thay đổi luồng cũ.
+// Đây là cách đề xuất việc làm / dự án duy nhất trên web (trang chủ, dashboard ứng viên, danh sách và chi tiết tin).
 // ─────────────────────────────────────────────────────────────────────────────
 
 const BUNDLE_PATHS = [
@@ -24,6 +24,11 @@ const EXPERIENCE_YEARS_MAP = {
   Y2_5: 3.0,
   OVER_5: 5.0,
 };
+
+// Trừ điểm khi hồ sơ chưa đủ số năm tối thiểu (cận dưới của từng mức) mà tin yêu cầu.
+// Mức trừ do nhóm tự chọn sau khi đo trên các hồ sơ mẫu, không phải do mô hình học được.
+const EXPERIENCE_MIN_YEARS = { NONE: 0, UNDER_1: 0, Y1_2: 1, Y2_5: 2, OVER_5: 5 };
+const EXPERIENCE_PENALTY_PER_YEAR = 2;
 
 const SKILL_ALIASES = {
   reactjs: 'react',
@@ -147,10 +152,10 @@ function getBundle() {
       cachedBundle = {
         ...raw,
         itSkillsNorm: (raw.it_skills || []).map((s) => String(s).toLowerCase().trim()).filter(Boolean),
-        roleFamiliesNorm: Object.fromEntries(
+        roleFamilyMatchers: Object.fromEntries(
           Object.entries(raw.role_families || {}).map(([fam, kws]) => [
             fam,
-            (kws || []).map((k) => normalizeText(k)).filter(Boolean),
+            (kws || []).map((k) => normalizeText(k)).filter(Boolean).map(familyKeywordRe),
           ])
         ),
         tfidfWord: {
@@ -242,10 +247,16 @@ function extractYears(normText) {
   return maxVal;
 }
 
-function extractFamilies(normText, roleFamilies) {
+// Từ khóa nhóm nghề phải là từ nguyên vẹn: "java" không khớp "javascript", "cloud" không khớp "cloudinary".
+// Vẫn nhận các cách viết khác của cùng từ đó: "reactjs", "react.js", "html5", "testers".
+function familyKeywordRe(kw) {
+  return new RegExp(`(^|[^a-z0-9])${escapeRe(kw)}(js|s|\\d+)?($|[^a-z0-9])`);
+}
+
+function extractFamilies(normText, familyMatchers) {
   const fams = new Set();
-  for (const [fam, kws] of Object.entries(roleFamilies)) {
-    if (kws.some((kw) => normText.includes(kw))) {
+  for (const [fam, matchers] of Object.entries(familyMatchers)) {
+    if (matchers.some((re) => re.test(normText))) {
       fams.add(fam);
     }
   }
@@ -449,7 +460,7 @@ async function getAiCandidateContext(req) {
     cvCharVec: vectorizeCharWb(cvNorm, bundle.tfidfChar),
     cvSkillsSet,
     declaredIds: new Set(skillRows.map((s) => s.id)),
-    cvFamilies: extractFamilies(cvNorm, bundle.roleFamiliesNorm),
+    cvFamilies: extractFamilies(cvNorm, bundle.roleFamilyMatchers),
     cvTokens: new Set(cvNorm.split(' ').filter(Boolean)),
     cvYears,
   };
@@ -524,7 +535,7 @@ function scoreJobByAi(job, ctx) {
   const years_diff = cv_years - jd_years;
   const years_ratio = jd_years > 0 ? Math.min(cv_years / Math.max(jd_years, 1.0), 2.0) : 1.0;
 
-  const jdFamilies = extractFamilies(jdNorm, bundle.roleFamiliesNorm);
+  const jdFamilies = extractFamilies(jdNorm, bundle.roleFamilyMatchers);
   const same_family = [...jdFamilies].some((f) => ctx.cvFamilies.has(f)) ? 1.0 : 0.0;
   const famInter = [...jdFamilies].filter((f) => ctx.cvFamilies.has(f)).length;
   const famUnion = new Set([...ctx.cvFamilies, ...jdFamilies]).size;
@@ -571,7 +582,9 @@ function scoreJobByAi(job, ctx) {
   const mlScore = pPotential * 50 + pGood * 100;
   const skillComponent = jd_skills_cnt > 0 ? skill_coverage : Math.min(1, cos_word * 4);
   const domainScore = 100 * (0.55 * skillComponent + 0.25 * same_family + 0.20 * Math.min(1, years_ratio));
-  const percent = Math.round(Math.max(5, Math.min(99, 0.65 * mlScore + 0.35 * domainScore)));
+  const min_years = EXPERIENCE_MIN_YEARS[job.experience] ?? jd_years;
+  const experiencePenalty = EXPERIENCE_PENALTY_PER_YEAR * Math.max(0, min_years - cv_years);
+  const percent = Math.round(Math.max(5, Math.min(99, 0.65 * mlScore + 0.35 * domainScore - experiencePenalty)));
 
   let label = 'No Fit';
   let label_vi = 'Ít phù hợp';
@@ -606,7 +619,9 @@ function scoreJobByAi(job, ctx) {
     reasons.push(
       cv_years >= jd_years
         ? `Kinh nghiệm hồ sơ (~${cv_years} năm) đáp ứng yêu cầu (~${jd_years} năm)`
-        : `Kinh nghiệm hồ sơ (~${cv_years} năm) thấp hơn mức yêu cầu (~${jd_years} năm)`
+        : `Kinh nghiệm hồ sơ (~${cv_years} năm) thấp hơn mức yêu cầu (~${jd_years} năm)${
+            Math.round(experiencePenalty) > 0 ? `, trừ ${Math.round(experiencePenalty)} điểm` : ''
+          }`
     );
   } else if (cv_years > 0) {
     reasons.push(`Hồ sơ ghi nhận ~${cv_years} năm kinh nghiệm thực tế`);

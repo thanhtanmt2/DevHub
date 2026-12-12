@@ -6,9 +6,9 @@ import { deadlineInfo, formatMoney } from '@/utils/jobMeta';
 import { AiMatchBadge } from '@/components/job/AiMatchComponents';
 
 // Thẻ vị trí dự án thời vụ (trang chủ, dashboard ứng viên): tên vị trí, dự án, thù lao, hạn nộp, kỹ năng
-export default function ProjectCard({ job, showAiBadge = false }) {
+export default function ProjectCard({ job }) {
   const due = deadlineInfo(job.deadline);
-  const hasAi = showAiBadge && !!job.ai_match;
+  const hasAi = !!job.ai_match;
   return (
     <Link
       to={hasAi ? `/projects/${job.id}?ai=1` : `/projects/${job.id}`}

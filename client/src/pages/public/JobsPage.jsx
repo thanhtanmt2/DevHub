@@ -14,7 +14,7 @@ import useEscapeKey from '@/hooks/useEscapeKey';
 import { SkillTag, WorkTypeBadge } from '@/components/common/Badges';
 import JobDetailView from '@/components/job/JobDetailView';
 import { DeadlineChip, MetaItem, AppliedBadge } from '@/components/job/JobParts';
-import { AiModeSwitch, AiMatchBadge } from '@/components/job/AiMatchComponents';
+import { AiMatchBadge } from '@/components/job/AiMatchComponents';
 import SaveJobButton from '@/components/job/SaveJobButton';
 import { SearchBand, BandSelect, FilterSidebar, FilterGroup, RadioList, ResultsHeader, sideSelectCls } from '@/components/job/JobListFilters';
 import { timeAgo } from '@/utils/timeAgo';
@@ -33,7 +33,7 @@ const SORTS = [
 ];
 
 const EMPTY_FILTERS = { work_type: '', skill_id: '', location: '', experience: '', position_level: '', salary: '', sort: 'newest' };
-const ALLOWED_SORTS = new Set(['newest', 'deadline', 'salary', 'match', 'ai_match']);
+const ALLOWED_SORTS = new Set(['newest', 'deadline', 'salary', 'ai_match']);
 
 
 export default function JobsPage() {
@@ -124,17 +124,15 @@ export default function JobsPage() {
   });
 
   const jobs = data?.data?.data || [];
-  // Ứng viên đã khai kỹ năng: server trả personalized + độ phù hợp từng tin; mặc định xếp "Phù hợp với bạn" lên đầu (trừ khi URL chỉ định ?sort=...)
+  // Ứng viên có hồ sơ: server trả personalized + điểm AI từng tin; mặc định xếp theo "Đề xuất AI" (trừ khi URL chỉ định ?sort=...)
   const personalized = !!data?.data?.personalized;
   const isAiSort = filters.sort === 'ai_match';
-  const sorts = personalized
-    ? [{ value: 'match', label: 'Phù hợp với bạn' }, { value: 'ai_match', label: 'Đề xuất AI (ML)' }, ...SORTS]
-    : SORTS;
+  const sorts = personalized ? [{ value: 'ai_match', label: 'Đề xuất AI' }, ...SORTS] : SORTS;
   const autoSorted = useRef(false);
   useEffect(() => {
     if (!personalized || autoSorted.current) return;
     autoSorted.current = true;
-    if (!urlSort && filters.sort === 'newest') setFilter({ sort: 'match' });
+    if (!urlSort && filters.sort === 'newest') setFilter({ sort: 'ai_match' });
   }, [personalized]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!selectedJob) return;
@@ -149,7 +147,7 @@ export default function JobsPage() {
 
   const resetFilters = () => {
     setDraft(pickDraft({ ...EMPTY_FILTERS, keyword: '' }));
-    setFilters({ ...EMPTY_FILTERS, keyword: '', page: 1 });
+    setFilters({ ...EMPTY_FILTERS, keyword: '', sort: personalized ? 'ai_match' : EMPTY_FILTERS.sort, page: 1 });
     setFilterOpen(false);
   };
 
@@ -258,21 +256,11 @@ export default function JobsPage() {
             sort={filters.sort} sortOptions={sorts} onSort={(v) => setFilter({ sort: v })}
             filtersOpen={filterOpen} onToggleFilters={() => setFilterOpen((o) => !o)} activeCount={activeFilterCount}
           />
-          {personalized && (
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white border border-slate-200/80 px-3.5 py-2 shadow-sm">
-              <span className="text-xs text-slate-600 flex items-center gap-1.5">
-                <Icon name="sparkles" className="w-4 h-4 text-primary-600 flex-shrink-0" />
-                {isAiSort
-                  ? 'Đang xếp hạng bằng Mô hình Học máy (AI) theo độ phù hợp với hồ sơ của bạn.'
-                  : 'Chọn nhanh giữa đề xuất cơ bản theo hồ sơ và Đề xuất AI (ML).'}
-              </span>
-              <AiModeSwitch
-                size="sm"
-                mode={isAiSort ? 'ai' : 'rule'}
-                ruleLabel="Phù hợp với bạn (Cơ bản)"
-                onChange={(m) => setFilter({ sort: m === 'ai' ? 'ai_match' : 'match' })}
-              />
-            </div>
+          {personalized && isAiSort && (
+            <p className="mb-3 flex items-center gap-1.5 text-xs text-slate-600">
+              <Icon name="sparkles" className="w-4 h-4 text-primary-600 flex-shrink-0" />
+              AI đang xếp hạng theo kỹ năng và kinh nghiệm trong hồ sơ của bạn.
+            </p>
           )}
       {/* Results */}
       {isLoading ? (

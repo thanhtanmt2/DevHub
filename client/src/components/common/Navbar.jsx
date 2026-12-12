@@ -292,7 +292,7 @@ const CANDIDATE_MENU = [
     { to: '/candidate/applications', icon: 'clipboard', text: 'Hồ sơ ứng tuyển' },
     { to: '/candidate/saved', icon: 'heart', text: 'Việc làm đã lưu' },
     { to: '/candidate/workspaces', icon: 'workspace', text: 'Dự án của tôi' },
-    { to: '/jobs', icon: 'sparkles', text: 'Việc làm phù hợp với bạn' },
+    { to: '/jobs', icon: 'sparkles', text: 'Việc làm AI đề xuất' },
     { to: '/candidate/profile?tab=payment', icon: 'cash', text: 'Nhận thù lao' },
   ] },
 ];

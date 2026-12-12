@@ -10,12 +10,12 @@ import { AiMatchBadge } from '@/components/job/AiMatchComponents';
 const MAX_SKILLS = 3;
 
 // Thẻ việc làm ở trang chủ: logo, vị trí, lương nổi bật, địa điểm, kỹ năng.
-// Bản cũ không hiện % hay lý do; khi ở chế độ Đề xuất AI (`showAiBadge`), thẻ hiển thị thêm AiMatchBadge.
-export default function JobCard({ job, showAiBadge = false }) {
+// Tin được AI chấm điểm cho ứng viên (`ai_match`) hiển thị thêm AiMatchBadge và mở sẵn phần phân tích ở trang chi tiết.
+export default function JobCard({ job }) {
   const skills = job.Skills || [];
   const more = skills.length - MAX_SKILLS;
   const due = deadlineInfo(job.deadline);
-  const hasAi = showAiBadge && !!job.ai_match;
+  const hasAi = !!job.ai_match;
 
   return (
     <Link

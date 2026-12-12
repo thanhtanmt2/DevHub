@@ -23,54 +23,6 @@ const LABEL_STYLES = {
 };
 
 /**
- * Nút chuyển đổi song song giữa đề xuất bản cũ (Rule-based) và bản mới (AI/ML tự huấn luyện).
- */
-export function AiModeSwitch({
-  mode,
-  onChange,
-  size = 'md',
-  ruleLabel = 'Theo hồ sơ',
-  aiLabel = 'Đề xuất AI (ML)',
-  className = '',
-}) {
-  const pad = size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-1.5 text-xs sm:text-sm';
-  const iconCls = size === 'sm' ? 'w-3.5 h-3.5' : 'w-4 h-4';
-
-  return (
-    <div
-      role="group"
-      aria-label="Chế độ đề xuất"
-      className={`inline-flex items-center rounded-xl bg-slate-100 p-1 gap-1 border border-slate-200/80 ${className}`}
-    >
-      <button
-        type="button"
-        onClick={() => onChange('rule')}
-        className={`inline-flex items-center gap-1.5 rounded-lg font-semibold transition-all whitespace-nowrap ${pad} ${
-          mode === 'rule'
-            ? 'bg-white text-primary-700 shadow-sm ring-1 ring-primary-200'
-            : 'text-slate-600 hover:text-slate-900'
-        }`}
-      >
-        <Icon name="badge" className={iconCls} />
-        {ruleLabel}
-      </button>
-      <button
-        type="button"
-        onClick={() => onChange('ai')}
-        className={`inline-flex items-center gap-1.5 rounded-lg font-semibold transition-all whitespace-nowrap ${pad} ${
-          mode === 'ai'
-            ? 'bg-gradient-to-r from-primary-600 to-indigo-600 text-white shadow-sm'
-            : 'text-slate-600 hover:text-primary-700'
-        }`}
-      >
-        <Icon name="sparkles" className={iconCls} />
-        {aiLabel}
-      </button>
-    </div>
-  );
-}
-
-/**
  * Huy hiệu hiển thị % độ phù hợp và nhãn phân loại từ mô hình AI (ML).
  */
 export function AiMatchBadge({ aiMatch, showLabel = true, className = '' }) {

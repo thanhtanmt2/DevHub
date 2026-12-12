@@ -14,7 +14,7 @@ import { SkillTag } from '@/components/common/Badges';
 import ProjectJobDetailView from '@/components/job/ProjectJobDetailView';
 import SaveJobButton from '@/components/job/SaveJobButton';
 import { DeadlineChip, MetaItem } from '@/components/job/JobParts';
-import { AiModeSwitch, AiMatchBadge } from '@/components/job/AiMatchComponents';
+import { AiMatchBadge } from '@/components/job/AiMatchComponents';
 import { SearchBand, BandSelect, FilterSidebar, FilterGroup, RadioList, ResultsHeader } from '@/components/job/JobListFilters';
 import CompanyLogo, { DEVHUB_COMPANY } from '@/components/common/CompanyLogo';
 import { timeAgo } from '@/utils/timeAgo';
@@ -26,7 +26,7 @@ const SORTS = [
   { value: 'budget', label: 'Thù lao cao nhất' },
 ];
 const EMPTY_FILTERS = { skill_id: '', experience: '', sort: 'newest' };
-const ALLOWED_SORTS = new Set(['newest', 'deadline', 'budget', 'match', 'ai_match']);
+const ALLOWED_SORTS = new Set(['newest', 'deadline', 'budget', 'ai_match']);
 
 const formatSalary = (amount) => {
   if (!amount) return 'Thỏa thuận';
@@ -77,17 +77,15 @@ export default function ProjectsPage() {
     keepPreviousData: true,
   });
 
-  // Ứng viên có hồ sơ: server trả personalized; mặc định xếp "Phù hợp với bạn" lên đầu (trừ khi URL chỉ định ?sort=...)
+  // Ứng viên có hồ sơ: server trả personalized + điểm AI từng tin; mặc định xếp theo "Đề xuất AI" (trừ khi URL chỉ định ?sort=...)
   const personalized = !!data?.data?.personalized;
   const isAiSort = filters.sort === 'ai_match';
-  const sorts = personalized
-    ? [{ value: 'match', label: 'Phù hợp với bạn' }, { value: 'ai_match', label: 'Đề xuất AI (ML)' }, ...SORTS]
-    : SORTS;
+  const sorts = personalized ? [{ value: 'ai_match', label: 'Đề xuất AI' }, ...SORTS] : SORTS;
   const autoSorted = useRef(false);
   useEffect(() => {
     if (!personalized || autoSorted.current) return;
     autoSorted.current = true;
-    if (!urlSort && filters.sort === 'newest') setFilter({ sort: 'match' });
+    if (!urlSort && filters.sort === 'newest') setFilter({ sort: 'ai_match' });
   }, [personalized]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { data: myAppsRes } = useQuery({
@@ -198,7 +196,7 @@ export default function ProjectsPage() {
   const activeFilterCount = ['skill_id', 'experience'].filter((k) => filters[k]).length + (filters.keyword ? 1 : 0);
   const resetFilters = () => {
     setDraft(pickDraft({ ...EMPTY_FILTERS, keyword: '' }));
-    setFilters({ ...EMPTY_FILTERS, keyword: '', page: 1 });
+    setFilters({ ...EMPTY_FILTERS, keyword: '', sort: personalized ? 'ai_match' : EMPTY_FILTERS.sort, page: 1 });
     setFilterOpen(false);
   };
 
@@ -256,21 +254,11 @@ export default function ProjectsPage() {
             sort={filters.sort} sortOptions={sorts} onSort={(v) => setFilter({ sort: v })}
             filtersOpen={filterOpen} onToggleFilters={() => setFilterOpen((o) => !o)} activeCount={activeFilterCount}
           />
-          {personalized && (
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white border border-slate-200/80 px-3.5 py-2 shadow-sm">
-              <span className="text-xs text-slate-600 flex items-center gap-1.5">
-                <Icon name="sparkles" className="w-4 h-4 text-primary-600 flex-shrink-0" />
-                {isAiSort
-                  ? 'Đang xếp hạng bằng Mô hình Học máy (AI) theo độ phù hợp với hồ sơ của bạn.'
-                  : 'Chọn nhanh giữa đề xuất cơ bản theo hồ sơ và Đề xuất AI (ML).'}
-              </span>
-              <AiModeSwitch
-                size="sm"
-                mode={isAiSort ? 'ai' : 'rule'}
-                ruleLabel="Phù hợp với bạn (Cơ bản)"
-                onChange={(m) => setFilter({ sort: m === 'ai' ? 'ai_match' : 'match' })}
-              />
-            </div>
+          {personalized && isAiSort && (
+            <p className="mb-3 flex items-center gap-1.5 text-xs text-slate-600">
+              <Icon name="sparkles" className="w-4 h-4 text-primary-600 flex-shrink-0" />
+              AI đang xếp hạng theo kỹ năng và kinh nghiệm trong hồ sơ của bạn.
+            </p>
           )}
       {/* Chuyển đổi cách xem: Danh sách vị trí / Lưới thẻ / Gom theo Dự án */}
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">

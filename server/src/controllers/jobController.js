@@ -55,7 +55,7 @@ const closeExpiredJobs = async () => {
 exports.closeExpiredJobs = closeExpiredJobs;
 
 // Một số tỉnh/thành hay được nhập theo nhiều cách khác nhau → lọc theo mọi cách viết
-const { getCandidateSignals, scoreJobs, loadJobSkills } = require('../utils/jobMatch');
+const { loadJobSkills } = require('../utils/jobMatch');
 const { getAiCandidateContext, scoreJobByAi, scoreJobsByAi } = require('../utils/aiJobMatch');
 
 const LOCATION_ALIASES = {
@@ -110,10 +110,9 @@ exports.getJobs = async (req, res, next) => {
     if (salary_to) and.push({ [Op.or]: [{ salary_min: null }, { salary_min: { [Op.lte]: parseFloat(salary_to) } }] });
     if (and.length) where[Op.and] = and;
 
-    // Ứng viên có hồ sơ (kỹ năng / kinh nghiệm / dự án): chấm độ phù hợp từng tin và cho phép xếp theo sort=match ("Phù hợp với bạn") hoặc sort=ai_match ("Đề xuất AI")
-    const sig = await getCandidateSignals(req);
+    // Ứng viên có hồ sơ: mô hình AI chấm độ phù hợp từng tin và cho phép xếp theo sort=ai_match ("Đề xuất AI")
     const aiCtx = await getAiCandidateContext(req);
-    const personalized = !!(sig || aiCtx);
+    const personalized = !!aiCtx;
 
     const offset = (parseInt(page) - 1) * parseInt(limit);
     const include = [
@@ -126,27 +125,8 @@ exports.getJobs = async (req, res, next) => {
       include[0].required = true;
     }
 
-    let count; let rows; let matches = null; let aiMatches = null;
-    if (sort === 'match' && sig) {
-      // Chấm điểm toàn bộ tin thỏa bộ lọc rồi phân trang theo điểm (xếp hạng đúng trên mọi trang)
-      const pool = await JobPost.findAll({
-        where: skill_id
-          ? { ...where, [Op.and]: [...(where[Op.and] || []), { id: { [Op.in]: sequelize.literal(`(SELECT job_post_id FROM job_post_skills WHERE skill_id = ${sequelize.escape(skill_id)})`) } }] }
-          : where,
-        attributes: ['id', 'title', 'experience', 'position_level', 'posted_at'],
-        raw: true,
-      });
-      const skillsMap = await loadJobSkills(pool.map((j) => j.id));
-      const all = scoreJobs(pool, skillsMap, sig);
-      const ranked = pool.sort((a, b) => (all.get(b.id).percent - all.get(a.id).percent) || (new Date(b.posted_at) - new Date(a.posted_at)));
-      count = ranked.length;
-      const pageIds = ranked.slice(offset, offset + parseInt(limit)).map((j) => j.id);
-      const pageRows = await JobPost.findAll({ where: { id: pageIds }, include: [include[0] && { ...include[0], where: undefined, required: false }, include[1]].filter(Boolean) });
-      const byId = new Map(pageRows.map((r) => [r.id, r]));
-      rows = pageIds.map((id) => byId.get(id)).filter(Boolean);
-      matches = all;
-      if (aiCtx) aiMatches = scoreJobsByAi(rows.map((r) => r.toJSON()), skillsMap, aiCtx);
-    } else if (sort === 'ai_match' && aiCtx) {
+    let count; let rows; let aiMatches = null;
+    if (sort === 'ai_match' && aiCtx) {
       // Chấm điểm & xếp hạng theo mô hình Học máy tự huấn luyện
       const pool = await JobPost.findAll({
         where: skill_id
@@ -164,7 +144,6 @@ exports.getJobs = async (req, res, next) => {
       const byId = new Map(pageRows.map((r) => [r.id, r]));
       rows = pageIds.map((id) => byId.get(id)).filter(Boolean);
       aiMatches = allAi;
-      if (sig) matches = scoreJobs(pool, skillsMap, sig);
     } else {
       ({ count, rows } = await JobPost.findAndCountAll({
         where,
@@ -182,18 +161,11 @@ exports.getJobs = async (req, res, next) => {
         const ids = rows.map((r) => r.id);
         const skillsMap = await loadJobSkills(ids);
         const plainRows = rows.map((r) => r.toJSON());
-        if (sig) matches = scoreJobs(plainRows, skillsMap, sig);
-        if (aiCtx) aiMatches = scoreJobsByAi(plainRows, skillsMap, aiCtx);
+        aiMatches = scoreJobsByAi(plainRows, skillsMap, aiCtx);
       }
     }
 
-    const data = (matches || aiMatches)
-      ? rows.map((r) => ({
-          ...r.toJSON(),
-          ...(matches ? { match: matches.get(r.id) } : {}),
-          ...(aiMatches ? { ai_match: aiMatches.get(r.id) } : {}),
-        }))
-      : rows;
+    const data = aiMatches ? rows.map((r) => ({ ...r.toJSON(), ai_match: aiMatches.get(r.id) })) : rows;
 
     res.json({
       success: true,
