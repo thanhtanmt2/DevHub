@@ -499,7 +499,7 @@ async function seed(t) {
 
   // ── 5. Dự án nội bộ ──
   const projRows = []; const wsRows = []; const pjRows = []; const pjSkillRows = []; const papRows = []; const wmRows = [];
-  const taskRows = []; const assigneeRows = []; const subRows = []; const commentRows = []; const actRows = []; const subRowsX = []; const submissionRows = []; const evalRows = [];
+  const taskRows = []; const assigneeRows = []; const subRows = []; const commentRows = []; const actRows = []; const submissionRows = []; const evalRows = [];
   const memberUsage = new Map(); // profileId → số dự án đã tham gia
   const payRows = []; const bankProfiles = new Set(); const noBankProfiles = new Set(); const paidTx = new Set();
   const evalsByProfile = new Map();

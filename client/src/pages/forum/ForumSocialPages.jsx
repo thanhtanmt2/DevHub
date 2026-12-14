@@ -25,7 +25,6 @@ const Crumb = ({ children }) => (
 );
 
 const MAX_MESSAGE = 2000;
-const timeOf = (v) => new Date(v).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
 const dayOf = (v) => new Date(v).toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
 
 // ─── /forum/messages — tin nhắn riêng (kiểu Zalo) ─────────────────────────────

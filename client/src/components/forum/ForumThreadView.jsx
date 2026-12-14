@@ -286,7 +286,6 @@ function PostCard({ post, thread, onQuote, onChanged, canReply, onOpenAuthor, on
 export default function ForumThreadView({ threadId, jumpToPost = null, initialPage = 1, embedded = false, onBack, backLabel = 'Quay lại danh sách' }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const confirm = useConfirm();
   const { user, openLoginModal } = useAuth();
   const [page, setPage] = useState(initialPage);
   const [jump, setJump] = useState(jumpToPost);

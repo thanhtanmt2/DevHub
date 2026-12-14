@@ -25,7 +25,7 @@ const skills = [
 }));
 
 module.exports = {
-  async up(queryInterface, Sequelize) {
+  async up(queryInterface) {
     await queryInterface.bulkInsert('roles', roles, {});
     await queryInterface.bulkInsert('skills', skills, {});
 
@@ -45,7 +45,7 @@ module.exports = {
     await queryInterface.bulkInsert('user_roles', [{ user_id: adminId, role_id: adminRoleId }]);
   },
 
-  async down(queryInterface, Sequelize) {
+  async down(queryInterface) {
     await queryInterface.bulkDelete('user_roles', null, {});
     await queryInterface.bulkDelete('users', null, {});
     await queryInterface.bulkDelete('skills', null, {});

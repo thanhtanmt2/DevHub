@@ -2,7 +2,7 @@
 // database — để giao diện đồng nhất. Chỉ dùng cho văn bản hiển thị, không dùng cho dữ liệu người dùng nhập.
 export function stripEmoji(text) {
   return String(text ?? '')
-    .replace(/[\p{Extended_Pictographic}‍️]/gu, '')
+    .replace(/\p{Extended_Pictographic}|\u200D|\uFE0F/gu, '')
     .replace(/[ \t]{2,}/g, ' ')
     .trim();
 }

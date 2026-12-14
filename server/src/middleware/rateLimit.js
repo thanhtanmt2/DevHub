@@ -1,6 +1,6 @@
 // Giới hạn số lần thử để chống dò mật khẩu / mã xác minh và chống gửi thư hàng loạt.
 // Bộ đếm nằm trong bộ nhớ của tiến trình (đủ cho một máy chủ như trên Railway; khởi động lại thì đếm lại từ đầu).
-// Khóa theo IP nên cần `app.set('trust proxy', 1)` khi chạy sau proxy (đã có ở index.js).
+// Khóa theo IP nên cần `app.set('trust proxy', 1)` khi chạy sau proxy (đã có ở src/app.js).
 
 const buckets = new Map(); // khóa → { count, resetAt }
 

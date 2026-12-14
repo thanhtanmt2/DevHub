@@ -1,5 +1,5 @@
 const ExcelJS = require('exceljs');
-const { Payment, WorkspaceMember, CandidateProfile, CandidateEvaluation, Workspace, User, Application, JobPost, PaymentInformation } = require('../models');
+const { Payment, WorkspaceMember, CandidateProfile, CandidateEvaluation, Workspace, User, Application, JobPost } = require('../models');
 
 // GET /api/admin/export/payments — Export Excel báo cáo thanh toán
 exports.exportPaymentsExcel = async (req, res, next) => {

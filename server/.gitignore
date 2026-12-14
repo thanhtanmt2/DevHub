@@ -7,3 +7,7 @@ sql_logs.txt
 
 # Bản chụp ảnh mẫu tạo lúc build để deploy (scripts/prepare-uploads-seed.js)
 uploads-seed/
+
+# Báo cáo sinh ra khi chạy test:coverage, lint, đo API
+coverage/
+reports/

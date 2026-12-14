@@ -1,0 +1,180 @@
+# Pipeline: build → lint → test → triển khai, kèm quét lộ khóa bằng gitleaks.
+# Nhánh tuan* chỉ chạy phần kiểm tra. Nhánh main: mọi phần kiểm tra đạt thì mới triển khai.
+name: CI/CD
+
+on:
+  push:
+    branches: [main, 'tuan**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Trên main các lần chạy xếp hàng lần lượt; trên nhánh tuan* lần đẩy mới hủy lần cũ đang chạy dở
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  NODE_VERSION: 22
+
+jobs:
+  build:
+    name: 1. Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - name: Build bằng đúng lệnh Railway dùng
+        run: npm run build
+
+  lint:
+    name: 2. Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - name: Cài thư viện
+        run: npm --prefix server ci && npm --prefix client ci
+      - name: ESLint máy chủ
+        run: npm --prefix server run lint
+      - name: ESLint giao diện
+        if: ${{ !cancelled() }}
+        run: npm --prefix client run lint
+      - name: Xuất báo cáo ESLint
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p reports
+          echo '### ESLint' >> "$GITHUB_STEP_SUMMARY"
+          echo '| Phần | Lỗi | Cảnh báo |' >> "$GITHUB_STEP_SUMMARY"
+          echo '|---|---|---|' >> "$GITHUB_STEP_SUMMARY"
+          for part in server client; do
+            npm --prefix "$part" run lint -- -f html -o "$GITHUB_WORKSPACE/reports/eslint-$part.html" || true
+            npm --prefix "$part" run lint -- -f json -o "$GITHUB_WORKSPACE/reports/eslint-$part.json" || true
+            jq -r --arg part "$part" '"| \($part) | \(map(.errorCount) | add) | \(map(.warningCount) | add) |"' "reports/eslint-$part.json" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: bao-cao-eslint
+          path: reports/
+
+  test:
+    name: 3. Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - name: Kiểm thử và đo độ phủ
+        env: # cơ sở dữ liệu tạm của lần chạy này, bị xóa khi chạy xong
+          TEST_DB_HOST: localhost
+          TEST_DB_USER: postgres
+          TEST_DB_PASSWORD: postgres
+        run: mkdir -p reports && npm run test:coverage -- --json --outputFile=reports/jest.json
+      - name: Tóm tắt kết quả
+        if: ${{ !cancelled() }}
+        run: |
+          jq -r '"### Kiểm thử\n| Số test | Đạt | Hỏng |\n|---|---|---|\n| \(.numTotalTests) | \(.numPassedTests) | \(.numFailedTests) |\n"' reports/jest.json >> "$GITHUB_STEP_SUMMARY"
+          jq -r '.total | "| Độ phủ phần lõi máy chủ | Dòng | Nhánh | Hàm |\n|---|---|---|---|\n| controllers, middleware, utils | \(.lines.pct)% | \(.branches.pct)% | \(.functions.pct)% |"' coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: bao-cao-kiem-thu
+          path: |
+            server/coverage/
+            server/reports/
+
+  secrets:
+    name: Quét lộ khóa (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # quét toàn bộ lịch sử, không chỉ commit mới nhất
+      - name: Tải gitleaks
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+      - name: Quét
+        run: |
+          mkdir -p reports
+          "$RUNNER_TEMP/gitleaks" git . --no-banner --redact --verbose --report-format json --report-path reports/gitleaks.json
+      - name: Tóm tắt kết quả
+        if: ${{ !cancelled() }}
+        run: |
+          echo "### gitleaks: $(jq length reports/gitleaks.json) phát hiện trên $(git rev-list --all --count) commit" >> "$GITHUB_STEP_SUMMARY"
+          echo "Các phát hiện cũ đã xem xét và bỏ qua: $(grep -vc '^\s*\(#\|$\)' .gitleaksignore) (lý do ghi trong .gitleaksignore)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: bao-cao-gitleaks
+          path: reports/
+
+  # Railway tự build và chạy bản mới khi nhánh nó theo dõi thay đổi. Bước này chuyển mã đã đạt mọi kiểm tra sang nhánh
+  # production rồi chờ trang thật báo đang chạy đúng commit đó (địa chỉ /api/health), quá 15 phút thì báo hỏng.
+  deploy:
+    name: 4. Triển khai
+    needs: [build, lint, test, secrets]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # để đẩy lên nhánh production
+    environment:
+      name: production
+      url: https://devhubvn.up.railway.app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Chuyển mã đã đạt kiểm tra sang nhánh production
+        run: git push origin HEAD:refs/heads/production
+      - name: Chờ trang thật chạy phiên bản mới
+        env:
+          URL: https://devhubvn.up.railway.app/api/health
+        run: |
+          for _ in $(seq 1 60); do
+            live=$(curl -sf -m 10 "$URL" | jq -r '.commit // empty' || true)
+            git fetch -q origin
+            # Đạt khi trang thật chạy đúng commit này, hoặc một commit mới hơn đã chứa nó
+            if [ -n "$live" ] && git merge-base --is-ancestor "$GITHUB_SHA" "$live" 2>/dev/null; then
+              echo "### Triển khai: trang thật đang chạy commit ${live:0:7}" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Trang thật đang chạy: ${live:-không rõ}, chờ ${GITHUB_SHA:0:7}..."
+            sleep 15
+          done
+          echo "::error::Sau 15 phút trang thật vẫn chưa chạy commit ${GITHUB_SHA:0:7}. Xem nhật ký deploy trên Railway."
+          exit 1

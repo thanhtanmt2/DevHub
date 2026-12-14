@@ -1,4 +1,4 @@
-const { ActivityLog, User } = require('../models');
+const { ActivityLog } = require('../models');
 const { Op } = require('sequelize');
 const AppError = require('../utils/AppError');
 const { getWorkspaceAccess } = require('../utils/workspaceAccess');

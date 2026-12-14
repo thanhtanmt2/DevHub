@@ -699,10 +699,6 @@ export default function MyApplicationsPage() {
                                 </div>
                               );
                             })()}
-                            {false && (
-                              <p>
-                              </p>
-                            )}
                           </div>
                         </div>
                       )}

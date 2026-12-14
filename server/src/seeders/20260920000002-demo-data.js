@@ -3,7 +3,7 @@ const bcrypt = require('bcryptjs');
 const { v4: uuidv4 } = require('uuid');
 
 module.exports = {
-  up: async (queryInterface, Sequelize) => {
+  up: async (queryInterface) => {
     const hashPassword = await bcrypt.hash('123456', 12);
     
     // 1. Lấy Role IDs
@@ -11,7 +11,6 @@ module.exports = {
     const roleRows = roles[0];
     const candidateRoleId = roleRows.find(r => r.name === 'CANDIDATE').id;
     const employerRoleId = roleRows.find(r => r.name === 'EMPLOYER').id;
-    const adminRoleId = roleRows.find(r => r.name === 'ADMIN').id;
 
     // Lấy admin user để gán creator
     const adminUser = await queryInterface.sequelize.query(`SELECT id FROM users WHERE email = 'admin@devhub.vn';`);
@@ -347,7 +346,7 @@ module.exports = {
 
   },
 
-  down: async (queryInterface, Sequelize) => {
+  down: async () => {
     // Drop logic
   }
 };

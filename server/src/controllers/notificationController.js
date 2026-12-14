@@ -1,5 +1,4 @@
 const { Notification, User } = require('../models');
-const AppError = require('../utils/AppError');
 const { emailNotification } = require('../utils/notificationMailer');
 
 // Helper to create notification

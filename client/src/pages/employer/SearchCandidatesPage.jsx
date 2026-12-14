@@ -10,7 +10,7 @@ import LoadingSpinner from '@/components/common/LoadingSpinner';
 import Icon, { IconBadge } from '@/components/common/Icon';
 import PageBanner from '@/components/common/PageBanner';
 import Avatar from '@/components/common/Avatar';
-import { SkillTag, VerifiedSkillTag } from '@/components/common/Badges';
+import { VerifiedSkillTag } from '@/components/common/Badges';
 import { formatDate } from '@/utils/jobMeta';
 
 function ScoreBadge({ score }) {

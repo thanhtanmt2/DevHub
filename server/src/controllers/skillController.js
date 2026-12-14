@@ -1,4 +1,4 @@
-const { Skill, CandidateSkill, JobPostSkill, sequelize } = require('../models');
+const { Skill } = require('../models');
 const AppError = require('../utils/AppError');
 const { Op } = require('sequelize');
 

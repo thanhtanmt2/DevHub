@@ -1,0 +1,47 @@
+# Các phát hiện cũ trong lịch sử git, đã xem xét ngày 14/12/2026 và không còn giá trị sử dụng.
+# Mỗi dòng chỉ bỏ qua đúng một phát hiện (commit:tệp:quy tắc:dòng); khóa lộ mới vẫn bị báo và làm hỏng pipeline.
+
+# Phiên đăng nhập (refresh token) của máy phát triển trong bản xuất cơ sở dữ liệu. Phiên cuối cùng hết hạn ngày 31/10/2026.
+0c13513c65ab6eb29bbd93da9f1ca63c8f71610c:server/database_dump.sql:jwt:1402
+7434e163d3c0077c92b28917cb2420c024e0e27b:server/database_dump.sql:jwt:1346
+8e27d2ba2f34567e85a6182e4d06376897710bc5:server/database_dump.sql:jwt:1518
+e5952730284539d233045b7818e3416336433054:server/database_dump.sql:jwt:1937
+e5952730284539d233045b7818e3416336433054:server/database_dump.sql:jwt:1938
+e5952730284539d233045b7818e3416336433054:server/database_dump.sql:jwt:1939
+e5952730284539d233045b7818e3416336433054:server/database_dump.sql:jwt:1940
+
+# Nhật ký SQL của máy phát triển, đã bỏ khỏi git ở commit 49a6f1d. Gồm phiên đăng nhập hết hạn trước 16/10/2026
+# và mã xác thực email / đặt lại mật khẩu đã dùng, không còn trong cơ sở dữ liệu.
+3095e078b244078e3dc16a00fd8e765031b65151:server/sql_logs.txt:jwt:1718
+72ecb61b618f39de43e08b53718d70686e29a86a:server/sql_logs.txt:generic-api-key:326
+72ecb61b618f39de43e08b53718d70686e29a86a:server/sql_logs.txt:generic-api-key:328
+72ecb61b618f39de43e08b53718d70686e29a86a:server/sql_logs.txt:generic-api-key:336
+72ecb61b618f39de43e08b53718d70686e29a86a:server/sql_logs.txt:generic-api-key:338
+72ecb61b618f39de43e08b53718d70686e29a86a:server/sql_logs.txt:generic-api-key:339
+72ecb61b618f39de43e08b53718d70686e29a86a:server/sql_logs.txt:generic-api-key:395
+72ecb61b618f39de43e08b53718d70686e29a86a:server/sql_logs.txt:jwt:299
+72ecb61b618f39de43e08b53718d70686e29a86a:server/sql_logs.txt:jwt:367
+72ecb61b618f39de43e08b53718d70686e29a86a:server/sql_logs.txt:jwt:386
+72ecb61b618f39de43e08b53718d70686e29a86a:server/sql_logs.txt:jwt:412
+72ecb61b618f39de43e08b53718d70686e29a86a:server/sql_logs.txt:jwt:429
+7434e163d3c0077c92b28917cb2420c024e0e27b:server/sql_logs.txt:jwt:1980
+7434e163d3c0077c92b28917cb2420c024e0e27b:server/sql_logs.txt:jwt:2033
+7434e163d3c0077c92b28917cb2420c024e0e27b:server/sql_logs.txt:jwt:2063
+744ce9cfdae0e237a29be696ab71649e5ba63a7f:server/sql_logs.txt:jwt:3357
+744ce9cfdae0e237a29be696ab71649e5ba63a7f:server/sql_logs.txt:jwt:3419
+cceb60cbdb68dcfa1f1c1aa36ea4ed5bdb67f737:server/sql_logs.txt:jwt:1763
+d7c2199bff557391ffd3ca699aae84b14745e0bb:server/sql_logs.txt:jwt:3108
+d7c2199bff557391ffd3ca699aae84b14745e0bb:server/sql_logs.txt:jwt:3215
+d7c2199bff557391ffd3ca699aae84b14745e0bb:server/sql_logs.txt:jwt:3248
+d7c2199bff557391ffd3ca699aae84b14745e0bb:server/sql_logs.txt:jwt:3267
+d7c2199bff557391ffd3ca699aae84b14745e0bb:server/sql_logs.txt:jwt:3306
+da53f781f77122be7381afb9ce8f7d0d377deec0:server/sql_logs.txt:generic-api-key:2775
+da53f781f77122be7381afb9ce8f7d0d377deec0:server/sql_logs.txt:generic-api-key:2776
+da53f781f77122be7381afb9ce8f7d0d377deec0:server/sql_logs.txt:generic-api-key:2892
+da53f781f77122be7381afb9ce8f7d0d377deec0:server/sql_logs.txt:generic-api-key:2964
+da53f781f77122be7381afb9ce8f7d0d377deec0:server/sql_logs.txt:jwt:2173
+da53f781f77122be7381afb9ce8f7d0d377deec0:server/sql_logs.txt:jwt:2190
+da53f781f77122be7381afb9ce8f7d0d377deec0:server/sql_logs.txt:jwt:2669
+da53f781f77122be7381afb9ce8f7d0d377deec0:server/sql_logs.txt:jwt:2706
+da53f781f77122be7381afb9ce8f7d0d377deec0:server/sql_logs.txt:jwt:2744
+da53f781f77122be7381afb9ce8f7d0d377deec0:server/sql_logs.txt:jwt:2884

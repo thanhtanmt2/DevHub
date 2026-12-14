@@ -130,7 +130,7 @@ export default function ProfilePage() {
       </div>
 
       {activeTab === 'info' && <ProfileInfoTab profile={profile} qc={qc} />}
-      {activeTab === 'cv' && <CvTab profile={profile} qc={qc} />}
+      {activeTab === 'cv' && <CvTab qc={qc} />}
       {activeTab === 'skills' && <SkillsTab mySkills={mySkills} publicSkills={publicSkills} qc={qc} />}
       {activeTab === 'experience' && <ExperienceTab experiences={experiences} qc={qc} />}
       {activeTab === 'payment' && <PaymentTab paymentInfo={paymentInfo} user={user} qc={qc} />}
@@ -284,7 +284,7 @@ function ProfileInfoTab({ profile, qc }) {
     }
     
     // 2. Kiểm tra định dạng URL (nếu có nhập)
-    const urlRegex = /^(https?:\/\/)?([\da-z\.-]+)\.([a-z\.]{2,6})([\/\w \.-]*)*\/?$/;
+    const urlRegex = /^(https?:\/\/)?([\da-z.-]+)\.([a-z.]{2,6})[/\w .-]*\/?$/;
     
     if (form.github_url && !urlRegex.test(form.github_url)) {
       toast.error('Link GitHub không hợp lệ. Ví dụ: https://github.com/abc');
@@ -497,7 +497,7 @@ function ProfileInfoTab({ profile, qc }) {
 }
 
 // ── CV Management Tab (Multiple CVs) ──────────────────
-function CvTab({ profile, qc }) {
+function CvTab({ qc }) {
   const confirm = useConfirm();
   const fileInputRef = useRef(null);
   const [uploading, setUploading] = useState(false);

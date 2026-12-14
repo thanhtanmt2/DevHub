@@ -22,7 +22,7 @@ export default function ManageUsersPage() {
 
   const toggleMutation = useMutation({
     mutationFn: (id) => adminApi.toggleUserStatus(id),
-    onSuccess: (_, id) => { qc.invalidateQueries({ queryKey: ['admin-users'] }); toast.success('Đã cập nhật trạng thái tài khoản'); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin-users'] }); toast.success('Đã cập nhật trạng thái tài khoản'); },
     onError: (err) => toast.error(err?.response?.data?.message || 'Có lỗi xảy ra'),
   });
 

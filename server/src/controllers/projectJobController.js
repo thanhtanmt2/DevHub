@@ -669,7 +669,7 @@ exports.adminScheduleInterview = async (req, res, next) => {
     const previousInterviewerId = application.status === 'INTERVIEW' ? application.interviewer_id : null;
     const previousTime = application.interview_time;
 
-    let hasPresetTime = Boolean(interview_time && !allow_self_schedule);
+    const hasPresetTime = Boolean(interview_time && !allow_self_schedule);
     let startMs = null;
     let endMs = null;
 

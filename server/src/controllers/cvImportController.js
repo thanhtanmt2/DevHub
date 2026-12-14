@@ -190,12 +190,12 @@ exports.importFromCv = async (req, res, next) => {
     // 1. Cập nhật thông tin cá nhân đã chọn
     if (personalInfoInput) {
       const updateData = {};
-      const urlRegex = /^(https?:\/\/)?([\da-z.-]+)\.([a-z.]{2,6})([/\w .-]*)*\/?$/i;
+      const urlRegex = /^(https?:\/\/)?([\da-z.-]+)\.([a-z.]{2,6})[/\w .-]*\/?$/i;
       for (const meta of INFO_FIELDS) {
         if (personalInfoInput[meta.field] === undefined) continue;
         const val = meta.normalize(personalInfoInput[meta.field]);
         if (!val) continue;
-        if (meta.field === 'phone' && !/(84|0[3|5|7|8|9])+([0-9]{8})\b/.test(val)) {
+        if (meta.field === 'phone' && !/(84|0[3|5|7|8|9])([0-9]{8})\b/.test(val)) {
           result.errors.push({ key: 'phone', name: meta.label, message: 'Số điện thoại không đúng định dạng VN' });
           continue;
         }

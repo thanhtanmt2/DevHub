@@ -42,7 +42,6 @@ const monthsBetween = (start, end) => {
   return Math.max(0, Math.round(ms / (1000 * 60 * 60 * 24 * 30.4375)));
 };
 const monthYear = (d) => { const x = new Date(d); return `${String(x.getMonth() + 1).padStart(2, '0')}/${x.getFullYear()}`; };
-const num = (n) => Number(n).toLocaleString('vi-VN'); // 1.5 → "1,5"
 // "Đã tham gia 12 ngày" / "3 tháng"
 const sinceText = (from) => {
   const days = Math.floor((Date.now() - new Date(from).getTime()) / 86400000);

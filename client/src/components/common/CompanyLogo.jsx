@@ -17,7 +17,7 @@ export function brandInitials(name = '') {
   const words = brandName(name).split(/\s+/).filter(Boolean);
   if (!words.length) return '?';
   const pick = words.length === 1 ? [words[0]] : words.slice(-2);
-  return pick.map((w, i) => (pick.length === 1 ? w.slice(0, 2) : w.charAt(0))).join('').toLocaleUpperCase('vi');
+  return pick.map((w) => (pick.length === 1 ? w.slice(0, 2) : w.charAt(0))).join('').toLocaleUpperCase('vi');
 }
 
 // Doanh nghiệp "DevHub": chủ của các dự án thời vụ (logo là biểu tượng DevHub)

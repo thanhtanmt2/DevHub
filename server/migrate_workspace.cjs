@@ -1,4 +1,4 @@
-const { sequelize, Task, WorkspaceMember } = require('./src/models');
+const { sequelize } = require('./src/models');
 
 async function migrate() {
   try {

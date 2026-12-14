@@ -95,7 +95,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = async () => {
-    try { await authApi.logout(); } catch { }
+    try { await authApi.logout(); } catch { /* máy chủ lỗi thì vẫn đăng xuất ở trình duyệt */ }
     localStorage.removeItem('accessToken');
     setUser(null);
     queryClient.clear();

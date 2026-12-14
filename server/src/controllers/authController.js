@@ -272,7 +272,7 @@ exports.googleLogin = async (req, res, next) => {
     });
     // lấy thông tin trong vé ticket
     const payload = ticket.getPayload();
-    const { email, name, picture } = payload;
+    const { email, name } = payload;
     // Chỉ tin email do Google đã xác minh, nếu không có thể chiếm tài khoản trùng email của người khác
     if (!payload.email_verified) throw new AppError('Email Google này chưa được xác minh', 401);
 

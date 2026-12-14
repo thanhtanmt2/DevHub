@@ -1017,7 +1017,6 @@ exports.deleteSubTask = async (req, res, next) => {
   try {
     const { task, sub } = await findSubTask(req);
     await requireEditSubTasks(req, task);
-    const taskId = sub.task_id;
     await sub.destroy();
     res.json({ success: true, message: 'Đã xóa' });
   } catch (error) { next(error); }

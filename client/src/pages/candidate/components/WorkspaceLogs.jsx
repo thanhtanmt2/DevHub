@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { logApi } from '../../../api/logApi';
 import LoadingSpinner from '../../../components/common/LoadingSpinner';
 import { stripEmoji } from '@/utils/stripEmoji';

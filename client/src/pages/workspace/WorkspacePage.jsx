@@ -28,7 +28,6 @@ const ZOOM_KEY = 'devhub-workspace-zoom';
 const readZoom = () => { try { const v = Number(localStorage.getItem(ZOOM_KEY)); return ZOOM_STEPS.includes(v) ? v : 1; } catch { return 1; } };
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-const STATUS_COLUMNS = ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'];
 const STATUS_META = {
   TODO:        { label: 'Cần làm',      color: 'bg-gray-100',   dot: 'bg-gray-400',   text: 'text-gray-600' },
   IN_PROGRESS: { label: 'Đang làm',     color: 'bg-primary-50',    dot: 'bg-primary-500',   text: 'text-primary-700' },
@@ -1266,7 +1265,6 @@ function CreateTaskModal({ workspaceId, members, workload = {}, initial, onSwitc
   });
   const [subInput, setSubInput] = useState('');
   const qc = useQueryClient();
-  const { isAdmin } = useAuth();
 
   const createMut = useMutation({
     mutationFn: (data) => taskApi.createTask(workspaceId, data),
@@ -1769,7 +1767,7 @@ export default function WorkspacePage() {
     const onWheel = (e) => { if (e.ctrlKey) { e.preventDefault(); stepZoom(e.deltaY < 0 ? 1 : -1); } };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [focus]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [focus]);
 
   const { data: wsData, isLoading: wsLoading, error: wsError } = useQuery({
     queryKey: ['workspace', id],

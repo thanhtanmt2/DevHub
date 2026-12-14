@@ -649,8 +649,7 @@ exports.updateMemberRole = async (req, res, next) => {
 // GET /api/workspaces/:id/stats
 exports.getWorkspaceStats = async (req, res, next) => {
   try {
-    const { Task, TaskAssignee, WorkspaceMember: WM, CandidateProfile: CP, User: U } = require('../models');
-    const { Op } = require('sequelize');
+    const { Task, WorkspaceMember: WM, CandidateProfile: CP, User: U } = require('../models');
 
     const workspaceId = req.params.id;
     const access = await getWorkspaceAccess(req, workspaceId);

@@ -1,5 +1,5 @@
 import Icon from '@/components/common/Icon';
-﻿import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { uploadApi } from '@/api/uploadApi';
 import { candidateApi } from '@/api/candidateApi';

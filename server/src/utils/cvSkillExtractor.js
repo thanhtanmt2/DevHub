@@ -1,16 +1,16 @@
-﻿const fs = require('fs');
+const fs = require('fs');
 const path = require('path');
 const { Skill, CandidateSkill } = require('../models');
 
 const UPLOAD_ROOT = path.join(__dirname, '../../uploads');
 
-// DÃ¹ng Gemini Ä‘á»c trá»±c tiáº¿p file CV (PDF) vÃ  chá»n ra cÃ¡c ká»¹ nÄƒng cÃ³ trong danh sÃ¡ch ká»¹ nÄƒng cá»§a há»‡ thá»‘ng.
+// Dùng Gemini đọc trực tiếp file CV (PDF) và chọn ra các kỹ năng có trong danh sách kỹ năng của hệ thống.
 async function askGemini(buffer, skillNames) {
   const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
   const prompt =
-    'ÄÃ¢y lÃ  CV cá»§a má»™t á»©ng viÃªn. Tá»« DANH SÃCH Ká»¸ NÄ‚NG bÃªn dÆ°á»›i, hÃ£y chá»n ra nhá»¯ng ká»¹ nÄƒng mÃ  á»©ng viÃªn thá»±c sá»± cÃ³ trong CV ' +
-    '(Ä‘Æ°á»£c nháº¯c Ä‘áº¿n trong pháº§n ká»¹ nÄƒng, kinh nghiá»‡m hoáº·c dá»± Ã¡n). Chá»‰ tráº£ vá» tÃªn Ä‘Ãºng nhÆ° trong danh sÃ¡ch, khÃ´ng thÃªm tÃªn má»›i. ' +
-    'Tráº£ vá» JSON lÃ  máº£ng chuá»—i.\n\nDANH SÃCH Ká»¸ NÄ‚NG:\n' + skillNames.join(', ');
+    'Đây là CV của một ứng viên. Từ DANH SÁCH KỸ NĂNG bên dưới, hãy chọn ra những kỹ năng mà ứng viên thực sự có trong CV ' +
+    '(được nhắc đến trong phần kỹ năng, kinh nghiệm hoặc dự án). Chỉ trả về tên đúng như trong danh sách, không thêm tên mới. ' +
+    'Trả về JSON là mảng chuỗi.\n\nDANH SÁCH KỸ NĂNG:\n' + skillNames.join(', ');
 
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
@@ -27,9 +27,9 @@ async function askGemini(buffer, skillNames) {
   return Array.isArray(arr) ? arr.filter((x) => typeof x === 'string') : [];
 }
 
-// Lá»c ká»¹ nÄƒng tá»« CV vÃ  tá»± thÃªm vÃ o há»“ sÆ¡ (source = CV). KhÃ´ng bao giá» nÃ©m lá»—i ra ngoÃ i:
-// thiáº¿u API key / file khÃ´ng pháº£i PDF / Gemini lá»—i thÃ¬ chá»‰ bá» qua, khÃ´ng áº£nh hÆ°á»Ÿng viá»‡c lÆ°u CV.
-// Tráº£ vá» danh sÃ¡ch tÃªn ká»¹ nÄƒng má»›i Ä‘Æ°á»£c thÃªm.
+// Lọc kỹ năng từ CV và tự thêm vào hồ sơ (source = CV). Không bao giờ ném lỗi ra ngoài:
+// thiếu API key / file không phải PDF / Gemini lỗi thì chỉ bỏ qua, không ảnh hưởng việc lưu CV.
+// Trả về danh sách tên kỹ năng mới được thêm.
 async function extractSkillsFromCv(profileId, fileUrl) {
   try {
     if (!process.env.GEMINI_API_KEY || !fileUrl) return [];
