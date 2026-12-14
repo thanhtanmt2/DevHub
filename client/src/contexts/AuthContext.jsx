@@ -3,6 +3,7 @@ import { createContext, useContext, useState, useEffect, useCallback } from 'rea
 import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { authApi } from '@/api/authApi';
+import { isNetworkError } from '@/api/axiosInstance';
 
 const AuthContext = createContext(null);
 // AuthProvider là một component React nhận children props và cung cấp AuthContext cho các component con
@@ -23,9 +24,9 @@ export const AuthProvider = ({ children }) => {
     try {
       const { data } = await authApi.getMe();
       setUser(data.data);
-      // trường hợp token hết hạn, hoặc bị giả mạo thì xóa chúng 
-    } catch {
-      localStorage.removeItem('accessToken');
+    } catch (err) {
+      // trường hợp token hết hạn, hoặc bị giả mạo thì xóa chúng; rớt mạng thì giữ lại để có mạng là dùng tiếp
+      if (!isNetworkError(err)) localStorage.removeItem('accessToken');
       setUser(null);
       queryClient.clear();
     } finally {

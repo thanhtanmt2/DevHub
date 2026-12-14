@@ -1,5 +1,6 @@
 // file cấu hình axios: tự đính kèm token và tự động gia hạn 
 import axios from 'axios';
+import toast from 'react-hot-toast';
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || '/api',
@@ -37,11 +38,34 @@ const NO_REFRESH_URLS = [
 ];
 const skipRefresh = (url = '') => NO_REFRESH_URLS.some((p) => url.includes(p));
 
-// Interceptor bắt lỗi 401
+// Lỗi mạng: yêu cầu không tới được máy chủ nên không có câu trả lời (khác với lỗi do máy chủ trả về)
+export const isNetworkError = (error) => error?.code === 'ERR_NETWORK';
+const NETWORK_ERROR_MESSAGE = 'Không kết nối được tới máy chủ. Vui lòng kiểm tra mạng rồi thử lại.';
+
+// Thao tác của người dùng (gửi, lưu, xóa...) hỏng thì luôn báo. Yêu cầu đọc dữ liệu chỉ báo một lần cho tới khi có kết nối lại,
+// vì nhiều trang tự tải lại sau mỗi 6–60 giây; lúc trình duyệt offline thì đã có thanh OfflineBanner nên không báo thêm.
+let readErrorShown = false;
+const notifyNetworkError = (error) => {
+  error.message = NETWORK_ERROR_MESSAGE;
+  if ((error.config?.method || 'get') === 'get') {
+    if (readErrorShown || !navigator.onLine) return;
+    readErrorShown = true;
+  }
+  toast.error(NETWORK_ERROR_MESSAGE, { id: 'network-error' });
+};
+
+// Interceptor bắt lỗi mạng và lỗi 401
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    readErrorShown = false;
+    return response;
+  },
   async (error) => {
     const originalRequest = error.config;
+    if (isNetworkError(error)) {
+      notifyNetworkError(error);
+      return Promise.reject(error);
+    }
     if (error.response?.status === 401 && !originalRequest._retry && !skipRefresh(originalRequest.url)) {
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
@@ -62,6 +86,8 @@ api.interceptors.response.use(
         return api(originalRequest);
       } catch (err) {
         processQueue(err, null);
+        // Rớt mạng đúng lúc gia hạn: phiên vẫn còn, không đăng xuất người dùng
+        if (isNetworkError(err)) return Promise.reject(err);
         localStorage.removeItem('accessToken');
         // Khôi phục phiên lúc vừa mở trang (/auth/me) thất bại thì chỉ coi là khách, không ép chuyển trang
         if (!originalRequest.url.includes('/auth/me')) window.location.href = '/login';

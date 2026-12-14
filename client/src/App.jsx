@@ -65,6 +65,7 @@ import SystemLogsPage from '@/pages/admin/SystemLogsPage';
 import ProtectedRoute from '@/components/common/ProtectedRoute';
 import LoadingSpinner from '@/components/common/LoadingSpinner';
 import SupportWidget from '@/components/common/SupportWidget';
+import OfflineBanner from '@/components/common/OfflineBanner';
 import { ConfirmProvider } from '@/components/common/ConfirmDialog';
 import { AuthProvider } from '@/contexts/AuthContext';
 
@@ -177,6 +178,7 @@ export default function App() {
         <AuthModal />
         {/* Nút hỗ trợ nổi: có ở mọi trang (công khai, ứng viên, nhà tuyển dụng, admin), nằm dưới các hộp thoại */}
         <SupportWidget />
+        <OfflineBanner />
       </ConfirmProvider>
     </AuthProvider>
   );

@@ -39,6 +39,17 @@ export function Hero({ title, subtitle, icon, children }) {  // icon: có thì h
   );
 }
 
+// Không tải được dữ liệu diễn đàn (mất mạng, máy chủ lỗi): báo và cho thử lại
+function LoadError({ onRetry }) {
+  return (
+    <div className="card text-center py-12">
+      <IconBadge name="alert" tone="amber" size="lg" className="mx-auto" />
+      <p className="mt-3 font-semibold text-slate-800">Không tải được diễn đàn</p>
+      <button type="button" className="btn-secondary mt-4" onClick={() => onRetry()}>Thử lại</button>
+    </div>
+  );
+}
+
 // ─── /forum — trang chủ diễn đàn (hoặc kết quả tìm kiếm / bài của tôi) ──────────
 export function ForumHomePage() {
   const { user, isAdmin, openLoginModal } = useAuth();
@@ -50,7 +61,7 @@ export function ForumHomePage() {
   const page = parseInt(params.get('page'), 10) || 1;
   const [manage, setManage] = useState(false);
 
-  const { data: overview, isLoading } = useQuery({ queryKey: ['forum-overview', user?.id ?? 'guest'], queryFn: () => forumApi.getOverview().then((r) => r.data.data) });
+  const { data: overview, isLoading, refetch } = useQuery({ queryKey: ['forum-overview', user?.id ?? 'guest'], queryFn: () => forumApi.getOverview().then((r) => r.data.data) });
   const searching = !!q || mine || !!authorId;
   const { data: authorInfo } = useQuery({ queryKey: ['forum-member', authorId], queryFn: () => forumApi.getMember(authorId).then((r) => r.data.data), enabled: !!authorId, retry: false });
   const { data: found, isLoading: searchLoading } = useQuery({
@@ -94,7 +105,7 @@ export function ForumHomePage() {
           ) : <p className="py-12 text-center text-slate-500">{mine && !user ? 'Đăng nhập để xem bài của bạn.' : 'Không có chủ đề nào phù hợp.'}</p>}
           {found && <div className="p-4 border-t"><Pager page={page} totalPages={found.pagination.totalPages} onChange={(n) => setQuery({ page: String(n) })} /></div>}
         </section>
-      ) : isLoading ? <LoadingSpinner /> : (
+      ) : isLoading ? <LoadingSpinner /> : !overview ? <LoadError onRetry={refetch} /> : (
         <div className="grid lg:grid-cols-[minmax(0,1fr)_17rem] gap-5 items-start">
           <div className="space-y-5 min-w-0">
             {/* Chuyên mục */}
@@ -252,8 +263,9 @@ export function ForumNewThreadPage() {
   const { isAdmin } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const { data, isLoading } = useQuery({ queryKey: ['forum-overview'], queryFn: () => forumApi.getOverview().then((r) => r.data.data) });
+  const { data, isLoading, refetch } = useQuery({ queryKey: ['forum-overview'], queryFn: () => forumApi.getOverview().then((r) => r.data.data) });
   if (isLoading) return <Shell><LoadingSpinner /></Shell>;
+  if (!data) return <Shell><LoadError onRetry={refetch} /></Shell>;
   const categories = data.categories.filter((c) => !c.admin_only || isAdmin());
   const preset = categories.find((c) => c.slug === params.get('category'));
   return (
