@@ -24,6 +24,14 @@ describe('sendEmail', () => {
     expect(body.sender.email).toBe('devhub@test.local');
   });
 
+  test('không gửi tới địa chỉ mẫu @demo.devhub.vn, người nhận thật vẫn được gửi', async () => {
+    Object.assign(process.env, { EMAIL_DISABLED: '', BREVO_API_KEY: 'khoa-gia', EMAIL_FROM: 'devhub@test.local' });
+    await sendEmail({ ...mail, to: 'nd01@demo.devhub.vn' });
+    expect(fetch).not.toHaveBeenCalled();
+    await sendEmail({ ...mail, to: 'nd01@demo.devhub.vn, a@test.local' });
+    expect(JSON.parse(fetch.mock.calls[0][1].body).to).toEqual([{ email: 'a@test.local' }]);
+  });
+
   test('Brevo trả lỗi thì ném lỗi cho nơi gọi xử lý', async () => {
     Object.assign(process.env, { EMAIL_DISABLED: '', BREVO_API_KEY: 'khoa-gia', EMAIL_FROM: 'devhub@test.local' });
     fetch.mockResolvedValueOnce({ ok: false, status: 401, text: async () => 'unauthorized' });

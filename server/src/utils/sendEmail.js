@@ -49,6 +49,10 @@ async function sendViaSmtp({ to, subject, html }) {
   });
 }
 
+// Tài khoản mẫu và tài khoản thử nghiệm dùng tên miền này. Tên miền không có thật nên thư gửi tới sẽ bị trả lại,
+// trả lại nhiều thì Brevo khóa quyền gửi của cả hệ thống.
+const isSampleAddress = (email) => /@demo\.devhub\.vn$/i.test(email);
+
 const sendEmail = async (mail) => {
   // EMAIL_DISABLED=true (chạy thử / kiểm thử): chặn mọi thư ở đây, kể cả thư gửi trực tiếp không qua hàng đợi thông báo,
   // để dữ liệu mẫu (vd. dev1@gmail.com) không nhận thư thật
@@ -56,7 +60,10 @@ const sendEmail = async (mail) => {
     console.log(`[Mailer] EMAIL_DISABLED: bỏ qua thư "${mail?.subject}" gửi tới ${mail?.to}`);
     return;
   }
-  return process.env.BREVO_API_KEY ? sendViaBrevo(mail) : sendViaSmtp(mail);
+  const to = [].concat(mail.to).flatMap((t) => String(t).split(',')).map((t) => t.trim()).filter((t) => t && !isSampleAddress(t));
+  if (!to.length) return;
+  const message = { ...mail, to: to.join(', ') };
+  return process.env.BREVO_API_KEY ? sendViaBrevo(message) : sendViaSmtp(message);
 };
 
 sendEmail.isConfigured = isConfigured;

@@ -123,6 +123,28 @@ describe('Đọc CV và nhập vào hồ sơ', () => {
     expect(Date.now() - started).toBeLessThan(2000); // biểu thức cũ chạy gấp đôi thời gian cho mỗi ký tự thêm vào
   });
 
+  test('Gemini quá tải tạm thời (503) thì tự gọi lại, người dùng vẫn nhận được kết quả', async () => {
+    const c = await candidateWithCv();
+    global.fetch.mockResolvedValueOnce(failure(503)).mockResolvedValueOnce(failure(503)).mockResolvedValue(answer({ skills: [] }));
+
+    const res = await api(c.token).post(`/api/candidates/cvs/${c.cv.id}/parse`, { mode: 'skills' });
+
+    expect(res.status).toBe(200);
+    expect(global.fetch).toHaveBeenCalledTimes(3);
+  });
+
+  test('Gemini quá tải kéo dài thì dừng sau 3 lần và báo lỗi', async () => {
+    const c = await candidateWithCv();
+    const silent = jest.spyOn(console, 'error').mockImplementation(() => {});
+    global.fetch.mockResolvedValue(failure(503));
+
+    const res = await api(c.token).post(`/api/candidates/cvs/${c.cv.id}/parse`, { mode: 'skills' });
+    silent.mockRestore();
+
+    expect(res.status).toBe(503);
+    expect(global.fetch).toHaveBeenCalledTimes(3);
+  });
+
   test('CV của người khác: 404', async () => {
     const owner = await candidateWithCv();
     const other = await createCandidate();
@@ -155,6 +177,7 @@ describe('Đọc file mô tả công việc', () => {
 
   test.each([
     ['dịch vụ AI quá tải', () => global.fetch.mockResolvedValue(failure(429)), 503],
+    ['dịch vụ AI báo 503 kéo dài', () => global.fetch.mockResolvedValue(failure(503)), 503],
     ['mất kết nối tới dịch vụ AI', () => global.fetch.mockRejectedValue(new Error('timeout')), 503],
     ['AI trả về nội dung không đọc được', () => global.fetch.mockResolvedValue(answer('không phải JSON')), 422],
     ['máy chủ chưa có khóa Gemini', () => { process.env.GEMINI_API_KEY = ''; }, 503],

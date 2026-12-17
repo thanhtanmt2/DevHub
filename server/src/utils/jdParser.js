@@ -173,6 +173,8 @@ function normalizeBullets(text) {
     .trim();
 }
 
+const RETRY_DELAY_MS = process.env.NODE_ENV === 'test' ? 1 : 2000;
+
 async function parseJobDescriptionFile(file, skillNames = []) {
   if (!file || !file.buffer) {
     throw new AppError('Vui lòng chọn một file mô tả công việc (JD) để tải lên.', 400);
@@ -229,22 +231,27 @@ async function parseJobDescriptionFile(file, skillNames = []) {
 
   const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
   let res;
-  try {
-    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
-      signal: AbortSignal.timeout(60000),
-      body: JSON.stringify({
-        contents: [{ parts }],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          responseSchema: JD_SCHEMA,
-          temperature: 0,
-        },
-      }),
-    });
-  } catch {
-    throw new AppError('Không kết nối được dịch vụ AI hoặc quá thời gian chờ. Vui lòng thử lại.', 503);
+  // Gemini báo quá tải (503) thường hết sau vài giây: gọi lại trước khi báo lỗi
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+        signal: AbortSignal.timeout(60000),
+        body: JSON.stringify({
+          contents: [{ parts }],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: JD_SCHEMA,
+            temperature: 0,
+          },
+        }),
+      });
+    } catch {
+      throw new AppError('Không kết nối được dịch vụ AI hoặc quá thời gian chờ. Vui lòng thử lại.', 503);
+    }
+    if (res.status !== 503 || attempt === 3) break;
+    await new Promise((r) => setTimeout(r, RETRY_DELAY_MS * attempt));
   }
 
   if (!res.ok) {

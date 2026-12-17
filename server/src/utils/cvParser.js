@@ -71,24 +71,31 @@ const SKILLS_SCHEMA = {
   required: ['skills'],
 };
 
+const RETRY_DELAY_MS = process.env.NODE_ENV === 'test' ? 1 : 2000;
+
 async function callGemini(buffer, prompt, schema) {
   if (!process.env.GEMINI_API_KEY) {
     throw new AppError('Chức năng đọc CV chưa được cấu hình (thiếu GEMINI_API_KEY trên máy chủ).', 503);
   }
   const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
   let res;
-  try {
-    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
-      signal: AbortSignal.timeout(60000),
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: 'application/pdf', data: buffer.toString('base64') } }] }],
-        generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature: 0 },
-      }),
-    });
-  } catch (err) {
-    throw new AppError('Không kết nối được dịch vụ AI hoặc quá thời gian chờ. Vui lòng thử lại.', 503);
+  // Gemini thỉnh thoảng trả 503 "đang quá tải" rồi hết ngay sau vài giây: tự gọi lại tối đa 2 lần trước khi báo lỗi
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+        signal: AbortSignal.timeout(60000),
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: 'application/pdf', data: buffer.toString('base64') } }] }],
+          generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature: 0 },
+        }),
+      });
+    } catch (err) {
+      throw new AppError('Không kết nối được dịch vụ AI hoặc quá thời gian chờ. Vui lòng thử lại.', 503);
+    }
+    if (res.status !== 503 || attempt === 3) break;
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS * attempt));
   }
   if (!res.ok) {
     console.error('Gemini error', res.status, (await res.text()).slice(0, 300));
