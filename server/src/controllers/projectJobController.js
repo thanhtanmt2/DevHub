@@ -62,6 +62,7 @@ exports.getProjectJobs = async (req, res, next) => {
         { title: { [Op.iLike]: `%${keyword}%` } },
         { description: { [Op.iLike]: `%${keyword}%` } },
         { requirements: { [Op.iLike]: `%${keyword}%` } },
+        { project_id: { [Op.in]: sequelize.literal(`(SELECT id FROM projects WHERE name ILIKE ${sequelize.escape(`%${keyword}%`)})`) } },
       ];
     }
     if (experience) where.experience = experience;

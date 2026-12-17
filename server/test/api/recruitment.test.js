@@ -131,6 +131,21 @@ describe('Admin quản lý dự án và vị trí', () => {
     expect((await api().get(`/api/project-jobs/${open.job.id}`)).status).toBe(200);
     expect((await api().get(`/api/project-jobs/${GHOST}`)).status).toBe(404);
   });
+
+  test('tìm vị trí theo tên dự án, kể cả khi xếp theo đề xuất AI', async () => {
+    const { project, job } = await createProject();
+    await createProject();
+    const candidate = await createCandidate();
+    const search = (http, keyword, extra = '') => http.get(`/api/project-jobs?keyword=${encodeURIComponent(keyword)}${extra}`);
+
+    for (const res of [await search(api(), project.name.toLowerCase()), await search(api(candidate.token), project.name, '&sort=ai_match')]) {
+      expect(res.status).toBe(200);
+      expect(res.body.data.map((j) => j.id)).toEqual([job.id]);
+    }
+    const quoted = await search(api(), "không có ' dự án này");
+    expect(quoted.status).toBe(200);
+    expect(quoted.body.data).toEqual([]);
+  });
 });
 
 describe('Doanh nghiệp đăng tin', () => {
