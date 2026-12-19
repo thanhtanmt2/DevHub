@@ -242,7 +242,7 @@ exports.pinMessage = async (req, res, next) => {
         `SELECT COUNT(*)::int AS n FROM forum_messages WHERE pinned_at IS NOT NULL AND recalled_at IS NULL AND ${PAIR}`,
         { replacements: { me: req.user.id, peer: peerId }, type: sequelize.QueryTypes.SELECT }
       );
-      if (n >= MAX_PINNED_MESSAGES) throw new AppError(`Mỗi cuộc trò chuyện chỉ ghim tối đa ${MAX_PINNED_MESSAGES} tin nhắn. Hãy bỏ ghim một tin trước.`, 400);
+      if (n >= MAX_PINNED_MESSAGES) throw new AppError(`Chỉ ghim được tối đa ${MAX_PINNED_MESSAGES} tin nhắn`, 400);
     }
     await msg.update(pinned ? { pinned_at: msg.pinned_at || new Date(), pinned_by: msg.pinned_by || req.user.id } : { pinned_at: null, pinned_by: null });
     res.json({ success: true, data: { pinned } });
@@ -277,7 +277,7 @@ exports.pinConversation = async (req, res, next) => {
         'SELECT COUNT(*)::int AS n FROM forum_conversation_settings WHERE user_id = :me AND pinned_at IS NOT NULL AND peer_id <> :peer',
         { replacements: { me: req.user.id, peer: peer.id }, type: sequelize.QueryTypes.SELECT }
       );
-      if (n >= MAX_PINNED_CHATS) throw new AppError(`Chỉ ghim được tối đa ${MAX_PINNED_CHATS} hội thoại. Hãy bỏ ghim một hội thoại trước.`, 400);
+      if (n >= MAX_PINNED_CHATS) throw new AppError(`Chỉ ghim được tối đa ${MAX_PINNED_CHATS} hội thoại`, 400);
     }
     await sequelize.query(
       `INSERT INTO forum_conversation_settings (user_id, peer_id, pinned_at, created_at, updated_at)

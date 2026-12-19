@@ -54,6 +54,30 @@ const notifyNetworkError = (error) => {
   toast.error(NETWORK_ERROR_MESSAGE, { id: 'network-error' });
 };
 
+// Máy chủ DevHub luôn trả { success: false, message: tiếng Việt }. Lỗi từ nơi khác thì là tiếng Anh: axios khi chờ quá lâu
+// ("timeout of ... exceeded"), Railway khi máy chủ đang khởi động lại ("Application failed to respond").
+// Đổi sang tiếng Việt tại đây để mọi trang đều hiện đúng, dù trang đọc response.data.message hay error.message.
+const STATUS_MESSAGES = {
+  413: 'Tệp gửi lên quá lớn',
+  429: 'Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút',
+  502: 'Máy chủ đang bận, vui lòng thử lại sau ít phút',
+  503: 'Máy chủ đang bận, vui lòng thử lại sau ít phút',
+  504: 'Máy chủ đang bận, vui lòng thử lại sau ít phút',
+};
+const translateError = (error) => {
+  const { response } = error;
+  if (!response) {
+    error.message = ['ECONNABORTED', 'ETIMEDOUT'].includes(error.code)
+      ? 'Máy chủ phản hồi quá lâu, vui lòng thử lại'
+      : 'Có lỗi xảy ra, vui lòng thử lại';
+    return;
+  }
+  if (response.data?.success !== false || !response.data.message) {
+    response.data = { success: false, message: STATUS_MESSAGES[response.status] || 'Có lỗi xảy ra, vui lòng thử lại' };
+  }
+  error.message = response.data.message;
+};
+
 // Interceptor bắt lỗi mạng và lỗi 401
 api.interceptors.response.use(
   (response) => {
@@ -66,6 +90,7 @@ api.interceptors.response.use(
       notifyNetworkError(error);
       return Promise.reject(error);
     }
+    translateError(error);
     if (error.response?.status === 401 && !originalRequest._retry && !skipRefresh(originalRequest.url)) {
       if (isRefreshing) {
         return new Promise((resolve, reject) => {

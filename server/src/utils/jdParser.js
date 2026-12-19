@@ -122,7 +122,7 @@ function extractTextFromDocx(buffer) {
     }
     throw new Error('word/document.xml not found');
   } catch {
-    throw new AppError('Không đọc được nội dung file Word (.docx). Vui lòng kiểm tra lại file hoặc chuyển sang PDF.', 400);
+    throw new AppError('Không đọc được file Word, hãy thử bản PDF', 400);
   }
 }
 
@@ -180,7 +180,7 @@ async function parseJobDescriptionFile(file, skillNames = []) {
     throw new AppError('Vui lòng chọn một file mô tả công việc (JD) để tải lên.', 400);
   }
   if (!process.env.GEMINI_API_KEY) {
-    throw new AppError('Chức năng lọc thông tin bằng AI chưa được cấu hình (thiếu GEMINI_API_KEY trên máy chủ).', 503);
+    throw new AppError('Chức năng đọc JD bằng AI chưa được bật', 503);
   }
 
   const originalName = Buffer.from(file.originalname || 'jd.pdf', 'latin1').toString('utf8');
@@ -248,7 +248,7 @@ async function parseJobDescriptionFile(file, skillNames = []) {
         }),
       });
     } catch {
-      throw new AppError('Không kết nối được dịch vụ AI hoặc quá thời gian chờ. Vui lòng thử lại.', 503);
+      throw new AppError('Không kết nối được dịch vụ AI, vui lòng thử lại', 503);
     }
     if (res.status !== 503 || attempt === 3) break;
     await new Promise((r) => setTimeout(r, RETRY_DELAY_MS * attempt));
@@ -270,7 +270,7 @@ async function parseJobDescriptionFile(file, skillNames = []) {
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new AppError('AI không trích xuất được nội dung từ file này. Hãy kiểm tra lại file.', 422);
+    throw new AppError('AI không đọc được nội dung file này', 422);
   }
 
   let salaryMin = normalizeSalaryVnd(parsed.salary_min);

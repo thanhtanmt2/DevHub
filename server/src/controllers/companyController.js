@@ -90,7 +90,7 @@ exports.sendCompanyVerifyEmail = async (req, res, next) => {
     if (!domain) throw new AppError('Email không hợp lệ', 400);
     if (FREE_EMAIL_DOMAINS.includes(domain)) {
       throw new AppError(
-        `Email "${domain}" là dịch vụ email miễn phí. Vui lòng sử dụng email công ty (VD: hr@${domain === 'gmail.com' ? 'congty.vn' : domain})`,
+        'Vui lòng dùng email công ty, không dùng email miễn phí như Gmail',
         400
       );
     }

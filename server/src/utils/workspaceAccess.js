@@ -38,7 +38,7 @@ const getWorkspaceAccess = async (req, workspaceId) => {
 // Dự án đã nghiệm thu hoặc đã hủy thì Workspace đóng lại (CLOSED) và chỉ còn để xem lại, không ai được thay đổi gì nữa
 const assertWorkspaceOpen = (workspace) => {
   if (workspace?.status === 'CLOSED') {
-    throw new AppError('Dự án đã kết thúc nên Workspace chỉ còn để xem, không thể thay đổi', 400, 'WORKSPACE_CLOSED');
+    throw new AppError('Dự án đã kết thúc, Workspace chỉ còn để xem', 400, 'WORKSPACE_CLOSED');
   }
 };
 

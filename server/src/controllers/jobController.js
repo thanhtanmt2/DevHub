@@ -36,7 +36,7 @@ const assertCompleteJob = (data) => {
   if (!data.location || !String(data.location).trim()) missing.push('tỉnh/thành phố làm việc');
   if (!data.description || !String(data.description).trim()) missing.push('mô tả công việc');
   if (missing.length > 0) {
-    throw new AppError(`Vui lòng nhập đầy đủ thông tin bắt buộc trước khi đăng tin (còn thiếu: ${missing.join(', ')})`, 400);
+    throw new AppError(`Tin còn thiếu: ${missing.join(', ')}`, 400);
   }
 };
 
@@ -274,7 +274,7 @@ exports.createEmployerJob = async (req, res, next) => {
     const company = await Company.findOne({ where: { user_id: req.user.id } });
     if (!company) throw new AppError('Vui lòng hoàn thiện hồ sơ doanh nghiệp trước', 400);
     if (!saveAsDraft && company.verification_status !== 'VERIFIED') {
-      throw new AppError('Doanh nghiệp chưa được Admin xác thực nên chưa thể đăng tin (bạn có thể Lưu nháp trước)', 403);
+      throw new AppError('Doanh nghiệp chưa được xác thực, hãy lưu nháp trước', 403);
     }
 
     const job = await JobPost.create({
@@ -472,7 +472,7 @@ exports.reopenEmployerJob = async (req, res, next) => {
     }
 
     if (nextDeadline && new Date(nextDeadline) < new Date()) {
-      throw new AppError('Hạn nộp hồ sơ mới phải sau thời điểm hiện tại (hoặc chọn Không giới hạn)', 400);
+      throw new AppError('Hạn nộp hồ sơ mới phải sau thời điểm hiện tại', 400);
     }
 
     // Tin chưa từng được Admin duyệt (đang chờ duyệt rồi bị đóng / hết hạn, hoặc bản nháp chưa gửi) thì không được tự lên OPEN:

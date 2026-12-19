@@ -110,8 +110,8 @@ function assertTransition(from, to) {
   if (!STATUS_LABELS[to]) throw new AppError('Trạng thái không hợp lệ', 400);
   if (TRANSITIONS[from]?.includes(to)) return;
   if (from === 'DONE') throw new AppError('Task đã được nghiệm thu, không thể chuyển trạng thái', 400);
-  if (from === 'REVIEW') throw new AppError('Task đang chờ duyệt. Quản lý hãy mở task và chọn "Duyệt" hoặc "Yêu cầu sửa"', 400);
-  if (to === 'DONE') throw new AppError('Task chỉ được hoàn thành khi Quản lý duyệt (nghiệm thu) ở cột "Chờ duyệt"', 400);
+  if (from === 'REVIEW') throw new AppError('Task đang chờ duyệt, hãy mở task để duyệt', 400);
+  if (to === 'DONE') throw new AppError('Task chỉ hoàn thành khi được Quản lý duyệt', 400);
   if (from === 'TODO' && to === 'REVIEW') throw new AppError('Hãy chuyển task sang "Đang làm" trước khi gửi duyệt', 400);
   throw new AppError(`Không thể chuyển task từ "${STATUS_LABELS[from]}" sang "${STATUS_LABELS[to]}"`, 400);
 }
@@ -119,7 +119,7 @@ function assertTransition(from, to) {
 // Helper: muốn gửi duyệt thì mọi subtask phải hoàn thành
 async function requireSubtasksDone(taskId) {
   const pending = await SubTask.count({ where: { task_id: taskId, is_done: false } });
-  if (pending) throw new AppError(`Còn ${pending} subtask chưa hoàn thành. Hãy hoàn thành hết trước khi gửi duyệt`, 400);
+  if (pending) throw new AppError(`Còn ${pending} subtask chưa xong, chưa thể gửi duyệt`, 400);
 }
 
 // Helper: link sản phẩm (GitHub, Drive, Figma...) phải là URL http/https
@@ -130,7 +130,7 @@ function cleanProductUrl(url) {
   let parsed;
   try { parsed = new URL(u); } catch { parsed = null; }
   if (!parsed || !['http:', 'https:'].includes(parsed.protocol)) {
-    throw new AppError('Link sản phẩm không hợp lệ (cần bắt đầu bằng http:// hoặc https://)', 400);
+    throw new AppError('Link phải bắt đầu bằng http:// hoặc https://', 400);
   }
   return u;
 }
@@ -691,7 +691,7 @@ exports.updateTask = async (req, res, next) => {
     const editsContent = [description, labels].some(v => v !== undefined);
     if (editsManagerInfo && !canManageTasks) throw new AppError('Chỉ Admin hoặc Lead mới được sửa tiêu đề, độ ưu tiên và deadline', 403);
     if (editsContent && !canEditTaskContent(task, access, isAssignedNow)) {
-      throw new AppError('Bạn chỉ sửa được mô tả khi được giao task và task chưa gửi duyệt (hoặc là Admin/Lead)', 403);
+      throw new AppError('Bạn không có quyền sửa mô tả task này', 403);
     }
     if (editsManagerInfo || editsContent) {
       if (title !== undefined) {
@@ -747,7 +747,7 @@ exports.updateTask = async (req, res, next) => {
     const finalStatus = statusChanged ? status : task.status;
     if (finalStatus !== 'TODO' && finalAssigneeIds.length === 0) {
       throw new AppError(statusChanged
-        ? 'Task chưa được giao cho ai. Hãy phân công người thực hiện trước khi chuyển trạng thái'
+        ? 'Hãy phân công người thực hiện trước'
         : 'Task đang thực hiện phải có ít nhất một người thực hiện', 400);
     }
 
@@ -756,7 +756,7 @@ exports.updateTask = async (req, res, next) => {
       if (!canManageTasks && !isAssignedNow) throw new AppError('Bạn không được phân công task này', 403);
       assertTransition(task.status, status);
       // Gửi duyệt phải kèm sản phẩm → đi qua API nộp sản phẩm (POST /tasks/:id/submissions)
-      if (status === 'REVIEW') throw new AppError('Hãy dùng "Nộp sản phẩm & gửi duyệt" để đính kèm link hoặc file sản phẩm', 400);
+      if (status === 'REVIEW') throw new AppError('Hãy bấm "Nộp sản phẩm & gửi duyệt"', 400);
       updateData.status = status;
       changes.push({
         action: 'TASK_STATUS_CHANGED', activity: 'STATUS_CHANGED', old: task.status, new: status,
@@ -1032,7 +1032,7 @@ exports.addComment = async (req, res, next) => {
     // Task của người khác thì chỉ đọc.
     const { member, canManageTasks } = await requireViewWritable(req, task.workspace_id);
     if (!canManageTasks && !(await isAssignee(task.id, member))) {
-      throw new AppError('Bạn chỉ bình luận được trong task được giao cho mình. Bạn vẫn xem được các bình luận.', 403);
+      throw new AppError('Bạn chỉ bình luận được trong task của mình', 403);
     }
     const content = typeof req.body.content === 'string' ? req.body.content.trim() : '';
     if (!content) throw new AppError('Nội dung bình luận không được để trống', 400);
@@ -1111,7 +1111,7 @@ exports.submitTask = async (req, res, next) => {
     }
     assertTransition(task.status, 'REVIEW');
     if (!(await TaskAssignee.count({ where: { task_id: task.id } }))) {
-      throw new AppError('Task chưa được giao cho ai. Hãy phân công người thực hiện trước khi gửi duyệt', 400);
+      throw new AppError('Hãy phân công người thực hiện trước', 400);
     }
     await requireSubtasksDone(task.id);
 
@@ -1198,7 +1198,7 @@ exports.addAttachment = async (req, res, next) => {
   try {
     const { task, access, assigned } = await loadTaskForAttachment(req);
     if (!canEditTaskContent(task, access, assigned)) {
-      throw new AppError('Bạn không thể đính kèm tài liệu vào task này (chỉ người được giao khi task chưa gửi duyệt, hoặc Admin/Lead)', 403);
+      throw new AppError('Bạn không có quyền đính kèm vào task này', 403);
     }
     const { kind = 'FILE' } = req.body;
     const url = typeof req.body.url === 'string' ? req.body.url.trim() : '';

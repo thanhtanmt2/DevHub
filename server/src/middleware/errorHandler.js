@@ -12,7 +12,7 @@ const normalizeError = (err) => {
     case 'SequelizeValidationError':
       return { status: 400, message: 'Dữ liệu không hợp lệ, vui lòng kiểm tra lại các trường đã nhập' };
     case 'SequelizeForeignKeyConstraintError':
-      return { status: 409, message: 'Thao tác không thực hiện được vì dữ liệu đang được sử dụng ở nơi khác' };
+      return { status: 409, message: 'Dữ liệu đang được dùng ở nơi khác, không thể thay đổi' };
     case 'MulterError':
       return {
         status: 400,

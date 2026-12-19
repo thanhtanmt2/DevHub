@@ -61,6 +61,7 @@ export default function CvImportModal({
   }, [cvs, cvId]);
 
   const parseMutation = useMutation({
+    meta: { noRefresh: true }, // chỉ đọc CV, chưa lưu gì
     mutationFn: (targetCvId) => candidateApi.parseCv(targetCvId || cvId, selectedModes),
     onSuccess: (res) => {
       const d = res.data.data;
@@ -124,7 +125,7 @@ export default function CvImportModal({
       const r = res.data.data;
       if (r.errors?.length) {
         toast.error(
-          `Một số mục chưa lưu được: ${r.errors.map((e) => `${e.name} (${e.message})`).join('; ')}`,
+          r.errors.length === 1 ? `${r.errors[0].name}: ${r.errors[0].message}` : `${r.errors.length} mục chưa lưu được, vui lòng kiểm tra lại`,
           { duration: 8000 }
         );
       }

@@ -185,7 +185,7 @@ async function callGeminiTaskApi({ parts, temperature }) {
         body: payload,
       });
     } catch {
-      throw new AppError('Không kết nối được dịch vụ AI hoặc quá thời gian chờ. Vui lòng thử lại.', 503);
+      throw new AppError('Không kết nối được dịch vụ AI, vui lòng thử lại', 503);
     }
     if (res.status !== 503 || attempt === 1) break;
     await new Promise((r) => setTimeout(r, 1500));
@@ -206,7 +206,7 @@ async function callGeminiTaskApi({ parts, temperature }) {
   try {
     return JSON.parse(text);
   } catch {
-    throw new AppError('AI không trả về danh sách công việc hợp lệ. Hãy thử lại hoặc mô tả rõ hơn.', 422);
+    throw new AppError('AI chưa gợi ý được task, hãy mô tả rõ hơn', 422);
   }
 }
 
@@ -272,7 +272,7 @@ function normalizeAiOutput(parsed, { keyToMemberId, todayStr, existingNormTitles
  */
 async function generateTasksWithGemini({ mode, file, rawText, prompt, maxTasks, context }) {
   if (!process.env.GEMINI_API_KEY) {
-    throw new AppError('Chức năng AI chưa được cấu hình (thiếu GEMINI_API_KEY trên máy chủ).', 503);
+    throw new AppError('Chức năng AI gợi ý task chưa được bật', 503);
   }
   if (!['document', 'suggest'].includes(mode)) {
     throw new AppError('Chế độ AI không hợp lệ', 400);
@@ -282,7 +282,7 @@ async function generateTasksWithGemini({ mode, file, rawText, prompt, maxTasks, 
   const cleanRawText = typeof rawText === 'string' ? rawText.trim() : '';
 
   if (mode === 'document' && !file?.buffer && !cleanRawText && !cleanPrompt) {
-    throw new AppError('Vui lòng tải lên tài liệu hoặc dán nội dung văn bản để AI đọc task.', 400);
+    throw new AppError('Vui lòng tải tài liệu hoặc dán nội dung cho AI', 400);
   }
 
   const targetCount = mode === 'document'

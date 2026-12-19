@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { uploadApi } from '@/api/uploadApi';
 import { candidateApi } from '@/api/candidateApi';
 import toast from 'react-hot-toast';
+import { refreshScreens } from '@/utils/refreshScreens';
 
 export default function CvSelector({ profile, value, onChange }) {
   const qc = useQueryClient();
@@ -78,7 +79,7 @@ export default function CvSelector({ profile, value, onChange }) {
       const titleToUse = newCvTitle.trim() || file.name.replace(/\.[^/.]+$/, "");
       setUploadedFile({ url, filename, name: titleToUse });
       onChange(url, titleToUse);
-      toast.success(`Đã tải lên: ${filename}`);
+      toast.success('Đã tải CV lên');
 
       // If user wants to save this CV to profile list
       if (saveToProfile) {
@@ -89,11 +90,10 @@ export default function CvSelector({ profile, value, onChange }) {
           file_size: file.size,
           is_default: makeDefault,
         });
-        qc.invalidateQueries({ queryKey: ['candidate-cvs'] });
-        qc.invalidateQueries({ queryKey: ['candidate-profile'] });
+        refreshScreens(qc);
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || err.message || 'Tải lên CV thất bại');
+      toast.error(err.response?.data?.message || 'Tải lên CV thất bại');
     } finally {
       setUploading(false);
     }

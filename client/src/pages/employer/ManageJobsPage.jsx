@@ -73,12 +73,12 @@ export default function ManageJobsPage() {
   const handlePublishDraft = (job) => {
     const missing = getMissingJobFields(job);
     if (missing.length > 0) {
-      toast.error(`Bản nháp còn thiếu ${missing.join(', ')}. Vui lòng bổ sung trước khi đăng tin.`);
+      toast.error(`Bản nháp còn thiếu: ${missing.join(', ')}`);
       setForm({ job, mode: 'edit' });
       return;
     }
     if (job.deadline && new Date(job.deadline) < new Date()) {
-      toast.error('Hạn nộp hồ sơ của bản nháp đã qua. Vui lòng cập nhật lại trước khi đăng tin.');
+      toast.error('Hạn nộp hồ sơ đã qua, vui lòng cập nhật lại');
       setForm({ job, mode: 'edit' });
       return;
     }

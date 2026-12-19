@@ -200,7 +200,7 @@ async function sendInterviewReminders() {
         user_id: candidate.id,
         type: 'APPLICATION',
         title: `Nhắc lịch phỏng vấn lúc ${slot.start}`,
-        message: `Buổi phỏng vấn vị trí "${app.ProjectJob?.title || 'dự án'}" (${app.ProjectJob?.Project?.name || 'DevHub'}) với ${app.Interviewer?.name || app.interviewer_name || 'Ban quản lý dự án'} diễn ra lúc ${slot.text}.${app.meet_url ? ` Link phòng họp: ${app.meet_url}` : ''}`,
+        message: `${app.ProjectJob?.title || 'Dự án'} (${app.ProjectJob?.Project?.name || 'DevHub'}): ${slot.text}. Link họp có trong Hồ sơ ứng tuyển.`,
         link: '/candidate/applications',
       });
     }

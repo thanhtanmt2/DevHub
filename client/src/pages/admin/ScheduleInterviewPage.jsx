@@ -17,6 +17,7 @@ import {
   addMinutesToTimeStr,
 } from '@/utils/applicationStatus';
 import { isSlotAvailable } from '@/utils/interviewAvailability';
+import { refreshScreens } from '@/utils/refreshScreens';
 import { AvailabilityModal, AvailabilitySummary } from '@/components/interview/AvailabilityEditor';
 
 export default function ScheduleInterviewPage() {
@@ -116,7 +117,7 @@ export default function ScheduleInterviewPage() {
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newInterviewer.email.trim())) {
-      toast.error('Vui lòng nhập email hợp lệ của người phỏng vấn (dùng để báo lịch và nhắc trước giờ)');
+      toast.error('Vui lòng nhập email hợp lệ của người phỏng vấn');
       return;
     }
     setCreatingInterviewer(true);
@@ -260,7 +261,7 @@ export default function ScheduleInterviewPage() {
     }
     if (!allowSelfSchedule) {
       if (!form.interview_date || !form.interview_time) {
-        toast.error('Vui lòng chọn ngày và khung giờ phỏng vấn (hoặc bật chế độ Để ứng viên tự chọn giờ)');
+        toast.error('Vui lòng chọn ngày, giờ hoặc để ứng viên tự chọn');
         return;
       }
       if (hasHardConflict) {
@@ -286,6 +287,7 @@ export default function ScheduleInterviewPage() {
       await qc.invalidateQueries({ queryKey: ['admin-interviews'] });
       await qc.invalidateQueries({ queryKey: ['admin-project-jobs', projectId] });
       await qc.invalidateQueries({ queryKey: ['admin-projects'] });
+      refreshScreens(qc);
       toast.success(res.data?.message || 'Đã gửi lời mời phỏng vấn cho ứng viên!');
       navigate(backUrl);
     } catch (err) {

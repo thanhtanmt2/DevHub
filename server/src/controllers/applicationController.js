@@ -184,7 +184,7 @@ exports.updateApplicationStatus = async (req, res, next) => {
         { model: CandidateProfile, include: [{ model: User }] }
       ],
     });
-    if (!application) throw new AppError('Không tìm thấy hồ sơ ứng tuyển hoặc bạn không có quyền xử lý hồ sơ này', 404);
+    if (!application) throw new AppError('Không tìm thấy hồ sơ ứng tuyển này', 404);
 
     const previousStatus = application.status;
     await application.update({ status });
@@ -344,7 +344,7 @@ exports.withdrawApplication = async (req, res, next) => {
     const application = await Application.findOne({
       where: { id: req.params.id, candidate_profile_id: profile.id },
     });
-    if (!application) throw new AppError('Không tìm thấy hồ sơ ứng tuyển hoặc bạn không có quyền xử lý hồ sơ này', 404);
+    if (!application) throw new AppError('Không tìm thấy hồ sơ ứng tuyển này', 404);
 
     // Only allow withdraw if status is PENDING
     if (!['PENDING'].includes(application.status)) {

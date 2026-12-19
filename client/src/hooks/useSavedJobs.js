@@ -21,6 +21,7 @@ export default function useSavedJobs() {
   const isSaved = (type, id) => ids[type]?.includes(id) || false;
 
   const mutation = useMutation({
+    meta: { noRefresh: true }, // tự cập nhật danh sách đã lưu ở onSettled
     mutationFn: ({ type, id, save }) => (save ? candidateApi.saveJob(type, id) : candidateApi.unsaveJob(type, id)),
     // Tô sáng trái tim ngay, lỗi thì trả về như cũ
     onMutate: async ({ type, id, save }) => {

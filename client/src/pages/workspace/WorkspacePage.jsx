@@ -1905,7 +1905,7 @@ export default function WorkspacePage() {
       return true;
     } catch (e) {
       const msg = e.response?.data?.message || 'Chưa tạo được task';
-      toast.error(created ? `Đã tạo task ở cột "Cần làm" nhưng chưa chuyển được sang "${col.label}": ${msg}` : msg);
+      toast.error(created ? `Task đã tạo ở "Cần làm", chưa chuyển được sang "${col.label}"` : msg);
       return !!created;
     } finally {
       await qc.invalidateQueries({ queryKey: tasksQueryKey });

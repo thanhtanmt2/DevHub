@@ -194,6 +194,7 @@ export default function JobFormModal({
   };
 
   const parseFileMut = useMutation({
+    meta: { noRefresh: true }, // chỉ đọc file, chưa lưu gì
     mutationFn: (file) => jobApi.parseJobFile(file),
     onSuccess: (res) => {
       const d = res.data?.data;

@@ -69,6 +69,11 @@ export default function JobsPage() {
   const [draft, setDraft] = useState(() => pickDraft(filters));
   const setD = (patch) => setDraft((d) => ({ ...d, ...patch }));
   const setBoth = (patch) => { setD(patch); setFilter(patch); }; // lọc bên trái: áp dụng ngay
+  // Xóa hết chữ trong ô tìm kiếm thì hiện lại toàn bộ danh sách ngay, không phải bấm "Tìm kiếm"
+  const onKeyword = (v) => {
+    setD({ keyword: v });
+    if (!v.trim() && filters.keyword) setFilter({ keyword: '' });
+  };
   const applySearch = () => {
     setFilters((prev) => ({ ...prev, ...draft, keyword: draft.keyword.trim(), page: 1 }));
     setFilterOpen(false);
@@ -211,7 +216,7 @@ export default function JobsPage() {
       <SearchBand
         title="Việc làm tại doanh nghiệp"
         keyword={draft.keyword}
-        onKeyword={(v) => setD({ keyword: v })}
+        onKeyword={onKeyword}
         onSubmit={applySearch}
         placeholder="Tìm theo vị trí, công nghệ, công ty..."
       >

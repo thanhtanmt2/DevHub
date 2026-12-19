@@ -1286,7 +1286,7 @@ exports.toggleSaveCandidate = async (req, res, next) => {
     // Ứng viên đã tắt "cho phép tìm kiếm" thì nhà tuyển dụng không lưu mới được; bỏ lưu thì luôn được
     const isAdminUser = Array.isArray(req.userRoles) && req.userRoles.includes('ADMIN');
     if (!isAdminUser && !existing && !normalizePrivacySettings(profile.privacy_settings).is_searchable) {
-      throw new AppError('Ứng viên đang tắt chế độ cho phép tìm kiếm hồ sơ nên không thể lưu', 403);
+      throw new AppError('Không thể lưu vì ứng viên đã tắt tìm kiếm hồ sơ', 403);
     }
     if (existing) {
       await existing.destroy();

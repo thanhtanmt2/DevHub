@@ -328,6 +328,7 @@ export default function AiTaskModal({
   };
 
   const generateMut = useMutation({
+    meta: { noRefresh: true }, // chỉ gợi ý, chưa lưu gì
     mutationFn: () => taskApi.aiGenerateTasks(workspace.id, {
       mode,
       file: mode === 'document' ? file : undefined,
@@ -339,7 +340,7 @@ export default function AiTaskModal({
       const data = res.data?.data;
       const tasks = Array.isArray(data?.tasks) ? data.tasks : [];
       if (!tasks.length) {
-        toast.error('AI chưa trích xuất hoặc gợi ý được task nào phù hợp. Hãy thử bổ sung mô tả.');
+        toast.error('AI chưa gợi ý được task nào, hãy bổ sung mô tả');
         return;
       }
       setPreview({

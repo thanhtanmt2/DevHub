@@ -182,7 +182,7 @@ export default function InterviewerPortalPage() {
     e.preventDefault();
     if (!selectedApp) return;
     if (!result) {
-      toast.error('Vui lòng chọn Kết luận phỏng vấn (Đạt / Cân nhắc thêm / Không đạt)');
+      toast.error('Vui lòng chọn kết luận phỏng vấn');
       return;
     }
 

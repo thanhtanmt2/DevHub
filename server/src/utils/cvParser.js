@@ -8,7 +8,7 @@ const UPLOAD_ROOT = path.join(__dirname, '../../uploads');
 function readCvPdf(fileUrl) {
   const clean = String(fileUrl || '').split('?')[0];
   if (path.extname(clean).toLowerCase() !== '.pdf') {
-    throw new AppError('Chỉ đọc được CV dạng PDF. Hãy tải lên bản PDF của CV này rồi thử lại.', 400);
+    throw new AppError('Chỉ đọc được CV dạng PDF', 400);
   }
   const filePath = path.join(UPLOAD_ROOT, clean.replace(/^\/?uploads\//, ''));
   if (!filePath.startsWith(UPLOAD_ROOT) || !fs.existsSync(filePath)) {
@@ -75,7 +75,7 @@ const RETRY_DELAY_MS = process.env.NODE_ENV === 'test' ? 1 : 2000;
 
 async function callGemini(buffer, prompt, schema) {
   if (!process.env.GEMINI_API_KEY) {
-    throw new AppError('Chức năng đọc CV chưa được cấu hình (thiếu GEMINI_API_KEY trên máy chủ).', 503);
+    throw new AppError('Chức năng đọc CV bằng AI chưa được bật', 503);
   }
   const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
   let res;
@@ -92,7 +92,7 @@ async function callGemini(buffer, prompt, schema) {
         }),
       });
     } catch (err) {
-      throw new AppError('Không kết nối được dịch vụ AI hoặc quá thời gian chờ. Vui lòng thử lại.', 503);
+      throw new AppError('Không kết nối được dịch vụ AI, vui lòng thử lại', 503);
     }
     if (res.status !== 503 || attempt === 3) break;
     await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS * attempt));
@@ -103,7 +103,7 @@ async function callGemini(buffer, prompt, schema) {
   }
   const json = await res.json();
   const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
-  try { return JSON.parse(text); } catch { throw new AppError('Không đọc được nội dung CV. CV có thể là bản scan (ảnh) hoặc bị lỗi.', 422); }
+  try { return JSON.parse(text); } catch { throw new AppError('Không đọc được CV này, có thể là bản scan', 422); }
 }
 
 // Chuẩn hóa ngày AI trả về (YYYY, YYYY-MM, YYYY-MM-DD) thành YYYY-MM-DD; không hợp lệ / "hiện tại" thì null.

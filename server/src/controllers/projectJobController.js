@@ -35,7 +35,7 @@ const PROJECT_JOB_FIELDS = [
 const MIN_POSITION_PAY = 1000;
 const assertPositionPay = (budget) => {
   const n = Number(budget);
-  if (!Number.isFinite(n) || n < MIN_POSITION_PAY) throw new AppError(`Hãy nhập thù lao cho vị trí này (tối thiểu ${MIN_POSITION_PAY.toLocaleString('vi-VN')}đ)`, 400);
+  if (!Number.isFinite(n) || n < MIN_POSITION_PAY) throw new AppError(`Thù lao tối thiểu là ${MIN_POSITION_PAY.toLocaleString('vi-VN')}đ`, 400);
 };
 const pickProjectJobFields = (body) => {
   const out = {};
@@ -512,7 +512,7 @@ exports.adminUpdateProjectApplicationStatus = async (req, res, next) => {
     const { status } = req.body; // ACCEPTED, REJECTED, REVIEWING
     // "Mời phỏng vấn" chỉ có được qua đặt lịch (POST .../schedule-interview): phải có người phỏng vấn, link họp và giờ
     if (status === 'INTERVIEW') {
-      throw new AppError('Hãy đặt lịch phỏng vấn (chọn người phỏng vấn, link họp và thời gian) để mời ứng viên phỏng vấn', 400);
+      throw new AppError('Hãy đặt lịch phỏng vấn để mời ứng viên', 400);
     }
     if (!['REVIEWING', 'ACCEPTED', 'REJECTED'].includes(status)) {
       throw new AppError('Trạng thái không hợp lệ', 400);
@@ -532,7 +532,7 @@ exports.adminUpdateProjectApplicationStatus = async (req, res, next) => {
 
     // Hồ sơ đã trúng tuyển (đã vào Workspace) thì khóa trạng thái
     if (application.status === 'ACCEPTED') {
-      throw new AppError('Hồ sơ đã trúng tuyển nên không thể thay đổi trạng thái. Nếu muốn cho ứng viên rời dự án, hãy xóa ứng viên khỏi Workspace.', 400);
+      throw new AppError('Ứng viên đã trúng tuyển, muốn bỏ hãy xóa khỏi Workspace', 400);
     }
 
     // Ca phỏng vấn chưa diễn ra mà hồ sơ đã được quyết định / trả về xét duyệt: báo người phỏng vấn không cần tham gia
@@ -580,7 +580,6 @@ async function assertNoInterviewConflict({
       },
     },
     include: [
-      { model: ProjectJob, attributes: ['title'], include: [{ model: Project, attributes: ['name'] }] },
       { model: CandidateProfile, attributes: ['id'], include: [{ model: User, attributes: ['full_name'] }] },
     ],
   });
@@ -593,7 +592,6 @@ async function assertNoInterviewConflict({
       const oStartStr = new Date(oStart).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
       const oEndStr = new Date(oEnd).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
       const otherCandidateName = other.CandidateProfile?.User?.full_name || 'ứng viên khác';
-      const otherPos = other.ProjectJob?.title || 'vị trí khác';
       const otherInterviewer = (other.interviewer_name || '').trim();
       const isSameInterviewer =
         (other.interviewer_id && interviewerId && other.interviewer_id === interviewerId) ||
@@ -602,20 +600,20 @@ async function assertNoInterviewConflict({
       if (isSameInterviewer) {
         if (forCandidateSelfSchedule) {
           throw new AppError(
-            `Khung giờ này (${oStartStr} – ${oEndStr}) vừa có lịch phỏng vấn khác của người phỏng vấn "${cleanInterviewer}". Vui lòng chọn khung giờ trống khác.`,
+            'Khung giờ này vừa có người chọn, vui lòng chọn giờ khác',
             409
           );
         }
         throw new AppError(
-          `Trùng lịch! Người phỏng vấn "${cleanInterviewer}" đã có ca phỏng vấn với ứng viên ${otherCandidateName} (${otherPos}) từ ${oStartStr} – ${oEndStr}.`,
+          `${cleanInterviewer} đã có lịch phỏng vấn ${otherCandidateName} lúc ${oStartStr} – ${oEndStr}`,
           409
         );
       }
       if (other.candidate_profile_id === candidateProfileId) {
         throw new AppError(
           forCandidateSelfSchedule
-            ? `Bạn đã có một lịch phỏng vấn khác (${otherPos}) từ ${oStartStr} – ${oEndStr}. Vui lòng chọn khung giờ khác.`
-            : `Trùng lịch! Ứng viên này đã có một lịch phỏng vấn khác (${otherPos}) từ ${oStartStr} – ${oEndStr}.`,
+            ? `Bạn đã có lịch phỏng vấn khác lúc ${oStartStr} – ${oEndStr}`
+            : `Ứng viên này đã có lịch phỏng vấn khác lúc ${oStartStr} – ${oEndStr}`,
           409
         );
       }
@@ -639,7 +637,7 @@ exports.adminScheduleInterview = async (req, res, next) => {
       throw new AppError('Vui lòng nhập đường dẫn phòng họp (Google Meet / Zoom)', 400);
     }
     if (!allow_self_schedule && !interview_time) {
-      throw new AppError('Vui lòng chọn thời gian phỏng vấn hoặc bật chế độ Để ứng viên tự chọn khung giờ', 400);
+      throw new AppError('Vui lòng chọn giờ hoặc để ứng viên tự chọn', 400);
     }
 
     const application = await ProjectApplication.findByPk(req.params.id, {
@@ -678,7 +676,7 @@ exports.adminScheduleInterview = async (req, res, next) => {
       startMs = new Date(interview_time).getTime();
       if (isNaN(startMs)) throw new AppError('Thời gian phỏng vấn không hợp lệ', 400);
       // Cùng quy tắc với lúc ứng viên tự chọn giờ: không đặt lịch vào quá khứ (cho lệch 1 phút do đồng hồ)
-      if (startMs < Date.now() - 60000) throw new AppError('Không thể đặt lịch phỏng vấn vào thời gian trong quá khứ. Vui lòng chọn thời gian sắp tới.', 400);
+      if (startMs < Date.now() - 60000) throw new AppError('Thời gian phỏng vấn phải ở tương lai', 400);
       endMs = startMs + durationMin * 60000;
 
       // Giờ mới phải nằm trong giờ rảnh của người phỏng vấn; giữ nguyên giờ cũ (chỉ sửa link/ghi chú) thì không chặn
@@ -924,7 +922,7 @@ exports.adminCreateInterviewer = async (req, res, next) => {
     const cleanName = (name || '').trim();
     if (!cleanName) throw new AppError('Vui lòng nhập tên người phỏng vấn', 400);
     if (!isValidEmail(email)) {
-      throw new AppError('Vui lòng nhập email hợp lệ của người phỏng vấn (dùng để báo lịch và nhắc trước giờ phỏng vấn)', 400);
+      throw new AppError('Vui lòng nhập email hợp lệ của người phỏng vấn', 400);
     }
 
     const existing = await Interviewer.findOne({
@@ -975,7 +973,7 @@ exports.adminUpdateInterviewer = async (req, res, next) => {
     const cleanName = name !== undefined ? (name || '').trim() : interviewer.name;
     if (!cleanName) throw new AppError('Tên người phỏng vấn không được để trống', 400);
     if (email !== undefined && !isValidEmail(email)) {
-      throw new AppError('Vui lòng nhập email hợp lệ của người phỏng vấn (dùng để báo lịch và nhắc trước giờ phỏng vấn)', 400);
+      throw new AppError('Vui lòng nhập email hợp lệ của người phỏng vấn', 400);
     }
 
     if (cleanName.toLowerCase() !== interviewer.name.toLowerCase()) {
@@ -1022,7 +1020,7 @@ exports.adminDeleteInterviewer = async (req, res, next) => {
     });
     if (upcomingCount > 0) {
       throw new AppError(
-        `Người phỏng vấn "${interviewer.name}" đang có ${upcomingCount} ca phỏng vấn sắp diễn ra. Vui lòng đổi người phỏng vấn cho các ca đó trước khi xóa.`,
+        `Không thể xóa: còn ${upcomingCount} ca phỏng vấn sắp diễn ra`,
         400
       );
     }
@@ -1199,7 +1197,7 @@ exports.submitInterviewerEvaluation = async (req, res, next) => {
 
     if (application.status === 'ACCEPTED' && result === 'REJECT') {
       throw new AppError(
-        'Ứng viên này đã được thêm vào Không gian làm việc (Workspace) nên không thể chuyển sang Từ chối.',
+        'Ứng viên đã vào Workspace nên không thể từ chối',
         400
       );
     }
@@ -1252,7 +1250,7 @@ exports.submitInterviewerEvaluation = async (req, res, next) => {
     await notifyAdmins({
       type: 'APPLICATION',
       title: `Kết quả phỏng vấn: ${candidateName} — ${avgScore}/10`,
-      message: `Người phỏng vấn ${interviewer.name} đã chấm ${candidateName} (${positionName} · ${projectName}): ${avgScore}/10 — ${resultLabel}.`,
+      message: `${positionName} · ${projectName}: ${resultLabel}. Người chấm: ${interviewer.name}`,
       link: application.ProjectJob?.project_id
         ? `/admin/projects/${application.ProjectJob.project_id}/jobs?job=${application.project_job_id}`
         : '/admin/projects/interviewers',
@@ -1403,7 +1401,7 @@ exports.candidateRespondInterview = async (req, res, next) => {
         throw new AppError('Thời gian phỏng vấn đã chọn không hợp lệ', 400);
       }
       if (startMs < Date.now() - 60000) {
-        throw new AppError('Không thể chọn thời gian trong quá khứ. Vui lòng chọn một khung giờ sắp tới.', 400);
+        throw new AppError('Giờ này đã qua, vui lòng chọn giờ khác', 400);
       }
 
       let interviewer = application.Interviewer || null;
@@ -1464,7 +1462,7 @@ exports.candidateRespondInterview = async (req, res, next) => {
         title: hadPreviousTime
           ? `Ứng viên đã tự chọn lại giờ phỏng vấn (${formattedDate})`
           : `Ứng viên đã chọn khung giờ phỏng vấn (${formattedDate})`,
-        message: `${candidateName} đã chủ động chốt lịch phỏng vấn vị trí "${positionName}" (${projectName}) với ${interviewerName} vào ${formattedTime} ngày ${formattedDate}.${
+        message: `${candidateName} chọn ${formattedTime}, ${formattedDate} cho vị trí ${positionName} (${projectName}).${
           (note || '').trim() ? ` Ghi chú: "${note.trim()}"` : ''
         }`,
         type: 'APPLICATION',
@@ -1480,7 +1478,7 @@ exports.candidateRespondInterview = async (req, res, next) => {
 
     // TRƯỜNG HỢP 2 & 3: Xác nhận giờ hiện tại hoặc gửi ghi chú xin dời lịch
     if (!application.interview_time && response === 'CONFIRMED') {
-      throw new AppError('Vui lòng chọn ngày và khung giờ phỏng vấn trước khi xác nhận', 400);
+      throw new AppError('Vui lòng chọn ngày và giờ phỏng vấn trước', 400);
     }
     if (response === 'RESCHEDULE_REQUESTED' && !(note || '').trim()) {
       throw new AppError('Vui lòng nhập lý do hoặc thời gian đề xuất', 400);

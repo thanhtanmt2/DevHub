@@ -71,7 +71,7 @@ describe('Admin đặt lịch phỏng vấn', () => {
     expect((await schedule(a.application.id, await createInterviewer(), time)).status).toBe(200);
     const res = await schedule(b.application.id, await createInterviewer(), vnTime(6, '14:30'));
     expect(res.status).toBe(409);
-    expect(res.body.message).toMatch(/Ứng viên này đã có một lịch phỏng vấn khác/);
+    expect(res.body.message).toMatch(/Ứng viên này đã có lịch phỏng vấn khác/);
   });
 
   test('ngoài giờ rảnh người phỏng vấn đã đặt → 409, trong giờ rảnh → 200', async () => {

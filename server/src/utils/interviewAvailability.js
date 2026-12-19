@@ -88,8 +88,8 @@ function assertWithinAvailability(interviewer, startMs, durationMin, { forCandid
   if (isWithinAvailability(interviewer?.availability, startMs, durationMin)) return;
   throw new AppError(
     forCandidate
-      ? `Khung giờ này nằm ngoài giờ rảnh của người phỏng vấn "${interviewer.name}". Vui lòng chọn khung giờ còn mở trên lịch.`
-      : `Khung giờ này nằm ngoài giờ rảnh mà "${interviewer.name}" đã đặt. Hãy chọn giờ khác hoặc mở thêm giờ rảnh cho ngày này.`,
+      ? `${interviewer.name} không rảnh giờ này, vui lòng chọn giờ khác`
+      : `Ngoài giờ rảnh của ${interviewer.name}, hãy chọn giờ khác hoặc mở thêm giờ`,
     409
   );
 }

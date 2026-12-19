@@ -61,7 +61,7 @@ const isAdmin = (req) => !!req.userRoles?.includes('ADMIN');
 async function workspaceAccess(req, workspaceId) {
   if (!req.user) throw new AppError('Vui lòng đăng nhập để vào diễn đàn dự án', 401);
   const access = await getWorkspaceAccess(req, workspaceId);
-  if (!access.canView) throw new AppError('Bạn không phải thành viên của dự án này nên không vào được diễn đàn của dự án', 403);
+  if (!access.canView) throw new AppError('Chỉ thành viên dự án mới vào được diễn đàn này', 403);
   return access;
 }
 
@@ -189,7 +189,7 @@ exports.deleteCategory = async (req, res, next) => {
     const cat = isUuid(req.params.id) ? await ForumCategory.findByPk(req.params.id) : null;
     if (!cat) throw new AppError('Không tìm thấy chuyên mục', 404);
     const n = await ForumThread.count({ where: { category_id: cat.id } });
-    if (n > 0) throw new AppError(`Chuyên mục còn ${n} chủ đề. Hãy chuyển hoặc xóa các chủ đề trước khi xóa chuyên mục`, 400);
+    if (n > 0) throw new AppError(`Chuyên mục còn ${n} chủ đề, hãy chuyển hoặc xóa chúng trước`, 400);
     await cat.destroy();
     res.json({ success: true, message: 'Đã xóa chuyên mục' });
   } catch (error) { next(error); }

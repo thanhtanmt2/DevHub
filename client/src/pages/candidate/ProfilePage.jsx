@@ -1,5 +1,6 @@
 import Icon, { IconBadge } from '@/components/common/Icon';
 import ExperienceTab from '@/components/candidate/ExperienceTab';
+import { refreshScreens } from '@/utils/refreshScreens';
 import CvImportModal from '@/components/candidate/CvImportModal';
 import { SkillEvidenceModal } from '@/components/common/Badges';
 import { useConfirm } from '@/components/common/ConfirmDialog';
@@ -570,9 +571,7 @@ function CvTab({ qc }) {
 
       const createdCv = addRes?.data?.data;
 
-      qc.invalidateQueries({ queryKey: ['candidate-cvs'] });
-      qc.invalidateQueries({ queryKey: ['candidate-profile'] });
-      qc.invalidateQueries({ queryKey: ['candidate-skills'] });
+      refreshScreens(qc);
       toast.success('Đã tải lên và lưu CV thành công!');
       setCvTitle('');
       setMakeDefault(false);
@@ -586,11 +585,11 @@ function CvTab({ qc }) {
             autoParse: true,
           });
         } else {
-          toast('Tính năng AI lọc thông tin tự động hiện chỉ hỗ trợ file PDF.');
+          toast('AI chỉ đọc được CV dạng PDF');
         }
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || err.message || 'Tải lên CV thất bại');
+      toast.error(err.response?.data?.message || 'Tải lên CV thất bại');
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -600,9 +599,7 @@ function CvTab({ qc }) {
   const handleSetDefault = async (cvId) => {
     try {
       await candidateApi.setDefaultCv(cvId);
-      qc.invalidateQueries({ queryKey: ['candidate-cvs'] });
-      qc.invalidateQueries({ queryKey: ['candidate-profile'] });
-      qc.invalidateQueries({ queryKey: ['candidate-skills'] });
+      refreshScreens(qc);
       toast.success('Đã đặt làm CV mặc định');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Không thể đặt làm mặc định');
@@ -613,8 +610,7 @@ function CvTab({ qc }) {
     if (!(await confirm({ title: 'Xóa CV', message: 'Bạn có chắc chắn muốn xóa bản CV này khỏi hồ sơ không?', confirmText: 'Xóa', tone: 'danger' }))) return;
     try {
       await candidateApi.deleteCv(cvId);
-      qc.invalidateQueries({ queryKey: ['candidate-cvs'] });
-      qc.invalidateQueries({ queryKey: ['candidate-profile'] });
+      refreshScreens(qc);
       toast.success('Đã xóa CV khỏi danh sách');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Xóa CV thất bại');
@@ -1035,7 +1031,7 @@ function PaymentTab({ paymentInfo, user, qc }) {
   const handleQrFile = async (file) => {
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      toast.error('Vui lòng chọn file hình ảnh (PNG, JPG, WEBP...) chứa mã QR ngân hàng');
+      toast.error('Vui lòng chọn ảnh mã QR ngân hàng');
       return;
     }
     try {
@@ -1064,7 +1060,7 @@ function PaymentTab({ paymentInfo, user, qc }) {
       });
       setManualUnlocked(false);
       setEditedManually(false);
-      toast.success(`Đã đọc mã VietQR: ${parsed.bank ? parsed.bank.shortName : parsed.bankName} — STK ${parsed.accountNumber}`);
+      toast.success(`Đã đọc mã QR: ${parsed.bank ? parsed.bank.shortName : parsed.bankName}, STK ${parsed.accountNumber}`);
     } catch (err) {
       toast.error(err.message || 'Không đọc được mã QR từ ảnh này');
     } finally {
@@ -1357,7 +1353,7 @@ function PaymentTab({ paymentInfo, user, qc }) {
               <button
                 onClick={() => {
                   if (!form.account_holder_name.trim() || !form.bank_name.trim() || !form.account_number.trim()) {
-                    return toast.error('Vui lòng tải ảnh QR ngân hàng hoặc điền đầy đủ thông tin tài khoản');
+                    return toast.error('Vui lòng tải ảnh QR hoặc điền đủ thông tin');
                   }
                   if (form.account_number.trim().length < 5) {
                     return toast.error('Số tài khoản quá ngắn, vui lòng kiểm tra lại');

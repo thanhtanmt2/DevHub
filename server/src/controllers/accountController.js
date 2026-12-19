@@ -118,7 +118,7 @@ exports.revokeSessions = async (req, res, next) => {
     }
     if (currentHash) where.token_hash = { [Op.ne]: currentHash };
     const n = await RefreshToken.destroy({ where });
-    if (req.params.id && !n) throw new AppError('Không thể đăng xuất thiết bị này (thiết bị hiện tại hoặc không tồn tại)', 404);
+    if (req.params.id && !n) throw new AppError('Không thể đăng xuất thiết bị này', 404);
     res.json({ success: true, message: req.params.id ? 'Đã đăng xuất thiết bị' : `Đã đăng xuất ${n} thiết bị khác` });
   } catch (error) { next(error); }
 };

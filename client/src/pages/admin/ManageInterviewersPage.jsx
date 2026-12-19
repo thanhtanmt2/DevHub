@@ -95,7 +95,7 @@ export default function ManageInterviewersPage() {
     e.preventDefault();
     if (!newForm.name.trim()) return toast.error('Vui lòng nhập tên người phỏng vấn');
     if (!EMAIL_RE.test(newForm.email.trim())) {
-      return toast.error('Vui lòng nhập email hợp lệ của người phỏng vấn (dùng để báo lịch và nhắc trước giờ)');
+      return toast.error('Vui lòng nhập email hợp lệ của người phỏng vấn');
     }
     createMutation.mutate(newForm);
   };

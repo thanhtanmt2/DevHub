@@ -172,7 +172,7 @@ exports.resendVerification = async (req, res, next) => {
     // Chống gửi dồn dập: thời điểm gửi lần trước = hạn dùng của link - 24 giờ
     const lastSentAt = user.email_verify_expires ? new Date(user.email_verify_expires).getTime() - VERIFY_TTL_MS : 0;
     if (Date.now() - lastSentAt < RESEND_COOLDOWN_MS) {
-      throw new AppError('Bạn vừa yêu cầu gửi email xác thực, vui lòng đợi khoảng 1 phút rồi thử lại', 429, 'RESEND_TOO_SOON');
+      throw new AppError('Vừa gửi email xác thực, vui lòng đợi 1 phút', 429, 'RESEND_TOO_SOON');
     }
 
     const sent = await issueVerification(user);
@@ -239,7 +239,7 @@ exports.login = async (req, res, next) => {
     // chỉ khi đúng mật khẩu mới báo tình trạng tài khoản: người lạ không dò được email nào đang bị khóa / chưa xác thực
     if (user.status === 'LOCKED') throw new AppError('Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên', 403);
     if (!user.email_verified) {
-      throw new AppError('Tài khoản chưa xác thực email. Hãy kiểm tra hộp thư hoặc gửi lại email xác thực', 403, 'EMAIL_NOT_VERIFIED');
+      throw new AppError('Tài khoản chưa xác thực, hãy kiểm tra hộp thư email', 403, 'EMAIL_NOT_VERIFIED');
     }
 
     // bật xác minh 2 bước: chưa cấp phiên, gửi mã qua email rồi chờ người dùng nhập (POST /auth/login/2fa)

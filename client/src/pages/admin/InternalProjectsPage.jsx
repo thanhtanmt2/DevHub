@@ -109,7 +109,7 @@ export default function InternalProjectsPage() {
       if (vars.status === 'COMPLETED') navigate(`/admin/projects/${vars.id}/evaluations`);
       const createdCount = res.data?.auto_created_payments || 0;
       if (createdCount > 0) {
-        toast.success(`Đã nghiệm thu dự án và tự động tạo ${createdCount} khoản thanh toán thù lao!`);
+        toast.success(`Đã nghiệm thu và tạo ${createdCount} khoản thanh toán`);
       } else {
         toast.success('Đã cập nhật trạng thái dự án!');
       }

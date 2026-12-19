@@ -351,7 +351,7 @@ exports.closeProject = async (req, res, next) => {
       { replacements: { w: workspace.id }, type: sequelize.QueryTypes.SELECT }
     );
     if (n > 0 && !req.body?.force) {
-      throw new AppError(`Dự án còn ${n} công việc chưa hoàn thành. Hãy xác nhận nếu vẫn muốn đóng dự án.`, 409, 'OPEN_TASKS');
+      throw new AppError(`Dự án còn ${n} công việc chưa hoàn thành`, 409, 'OPEN_TASKS');
     }
 
     req.body = { status: 'COMPLETED' };
@@ -378,7 +378,7 @@ exports.deleteProject = async (req, res, next) => {
     res.json({ success: true, message: 'Đã xóa dự án thành công' });
   } catch (error) { 
     if (error.name === 'SequelizeForeignKeyConstraintError') {
-      return next(new AppError('Không thể xóa dự án này vì đã có dữ liệu liên quan (vị trí tuyển dụng, ứng viên, task...). Vui lòng cập nhật trạng thái dự án thành "Đã hủy" thay vì xóa.', 400));
+      return next(new AppError('Dự án đã có dữ liệu, hãy chuyển sang "Đã hủy" thay vì xóa', 400));
     }
     next(error); 
   }

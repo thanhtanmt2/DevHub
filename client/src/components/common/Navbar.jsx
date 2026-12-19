@@ -14,6 +14,7 @@ import { candidateApi } from '@/api/candidateApi';
 import { useConfirm } from '@/components/common/ConfirmDialog';
 import { stripEmoji } from '@/utils/stripEmoji';
 import { SUPPORT, telHref, mailHref } from '@/config/support';
+import { refreshThisTab } from '@/utils/refreshScreens';
 
 // Biểu tượng tin nhắn kiểu Zalo: chấm đỏ kèm số tin chưa đọc, số tin hiện trên tiêu đề tab, và thông báo nổi khi có tin mới
 function MessageBell() {
@@ -98,11 +99,22 @@ function NotificationBell() {
   const notifications = data?.data?.data || [];
   const unread = data?.data?.unreadCount || 0;
 
+  // Có thông báo mới nghĩa là người khác vừa thay đổi gì đó (mời phỏng vấn, duyệt task, nộp hồ sơ...): cập nhật luôn trang đang mở
+  const latestId = data ? notifications[0]?.id || 'none' : null;
+  const seenId = useRef(null);
+  useEffect(() => {
+    if (!latestId) return;
+    if (seenId.current && seenId.current !== latestId) refreshThisTab(qc);
+    seenId.current = latestId;
+  }, [latestId, qc]);
+
   const markReadMut = useMutation({
+    meta: { noRefresh: true },
     mutationFn: (id) => notificationApi.markRead(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }),
   });
   const markAllMut = useMutation({
+    meta: { noRefresh: true },
     mutationFn: () => notificationApi.markAllRead(),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['notifications'] }); toast.success('Đã đọc tất cả'); },
   });

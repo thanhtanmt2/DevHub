@@ -1,12 +1,14 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, MutationCache } from '@tanstack/react-query';
 import { Toaster } from 'react-hot-toast';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import App from './App';
 import './index.css';
 import { IconBadge } from '@/components/common/Icon';
+import { refreshScreens, listenOtherTabs } from '@/utils/refreshScreens';
+import { setupVietnameseFormMessages } from '@/utils/formMessages';
 
 // Initialize dark mode from localStorage
 const initTheme = () => {
@@ -16,8 +18,15 @@ const initTheme = () => {
   }
 };
 initTheme();
+setupVietnameseFormMessages();
 
 const queryClient = new QueryClient({
+  mutationCache: new MutationCache({
+    // Chờ trang xử lý xong phần của nó (đóng hộp thoại, chuyển trang...) rồi làm mới những gì đang hiện
+    onSuccess: (_data, _variables, _context, mutation) => {
+      if (!mutation.meta?.noRefresh) setTimeout(() => refreshScreens(queryClient));
+    },
+  }),
   defaultOptions: {
     queries: {
       retry: 1,
@@ -26,6 +35,7 @@ const queryClient = new QueryClient({
     },
   },
 });
+listenOtherTabs(queryClient);
 
 // ErrorBoundary để bắt lỗi crash thay vì màn hình trắng
 class ErrorBoundary extends React.Component {
@@ -46,7 +56,7 @@ class ErrorBoundary extends React.Component {
           <IconBadge name="alert" size="lg" tone="red" />
           <h1 className="text-2xl font-bold text-gray-800">Đã xảy ra lỗi</h1>
           <p className="text-gray-500 text-center max-w-md">
-            {this.state.error?.message || 'Lỗi không xác định'}
+            Trang gặp sự cố. Vui lòng tải lại trang, nếu vẫn lỗi hãy thử lại sau ít phút.
           </p>
           <button
             onClick={() => { this.setState({ hasError: false, error: null }); window.location.reload(); }}
@@ -74,7 +84,8 @@ ReactDOM.createRoot(document.getElementById('root')).render(
               containerStyle={{ top: 88 }}
               toastOptions={{
                 duration: 4000,
-                style: { borderRadius: '10px', background: '#333', color: '#fff' },
+                // overflowWrap: tên tệp, email dài không có dấu cách vẫn xuống dòng thay vì tràn ra ngoài
+                style: { borderRadius: '10px', background: '#333', color: '#fff', maxWidth: 'min(400px, calc(100vw - 32px))', overflowWrap: 'anywhere' },
               }}
             />
           </QueryClientProvider>
