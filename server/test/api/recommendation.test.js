@@ -56,7 +56,7 @@ describe('Đề xuất việc làm', () => {
     const junior = await match(frontendDev.token, jobs.junior);
     const senior = await match(frontendDev.token, jobs.senior);
     expect(senior.percent).toBeLessThan(junior.percent);
-    expect(senior.reasons.join(' ')).toMatch(/trừ \d+ điểm/);
+    expect(senior.reasons.join(' ')).toMatch(/thấp hơn mức yêu cầu/);
   });
 
   test('danh sách sắp theo độ phù hợp giảm dần', async () => {

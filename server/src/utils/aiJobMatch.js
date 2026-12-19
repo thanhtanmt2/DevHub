@@ -25,11 +25,6 @@ const EXPERIENCE_YEARS_MAP = {
   OVER_5: 5.0,
 };
 
-// Trừ điểm khi hồ sơ chưa đủ số năm tối thiểu (cận dưới của từng mức) mà tin yêu cầu.
-// Mức trừ do nhóm tự chọn sau khi đo trên các hồ sơ mẫu, không phải do mô hình học được.
-const EXPERIENCE_MIN_YEARS = { NONE: 0, UNDER_1: 0, Y1_2: 1, Y2_5: 2, OVER_5: 5 };
-const EXPERIENCE_PENALTY_PER_YEAR = 2;
-
 const SKILL_ALIASES = {
   reactjs: 'react',
   'react.js': 'react',
@@ -582,9 +577,7 @@ function scoreJobByAi(job, ctx) {
   const mlScore = pPotential * 50 + pGood * 100;
   const skillComponent = jd_skills_cnt > 0 ? skill_coverage : Math.min(1, cos_word * 4);
   const domainScore = 100 * (0.55 * skillComponent + 0.25 * same_family + 0.20 * Math.min(1, years_ratio));
-  const min_years = EXPERIENCE_MIN_YEARS[job.experience] ?? jd_years;
-  const experiencePenalty = EXPERIENCE_PENALTY_PER_YEAR * Math.max(0, min_years - cv_years);
-  const percent = Math.round(Math.max(5, Math.min(99, 0.65 * mlScore + 0.35 * domainScore - experiencePenalty)));
+  const percent = Math.round(Math.max(5, Math.min(99, 0.65 * mlScore + 0.35 * domainScore)));
 
   let label = 'No Fit';
   let label_vi = 'Ít phù hợp';
@@ -619,9 +612,7 @@ function scoreJobByAi(job, ctx) {
     reasons.push(
       cv_years >= jd_years
         ? `Kinh nghiệm hồ sơ (~${cv_years} năm) đáp ứng yêu cầu (~${jd_years} năm)`
-        : `Kinh nghiệm hồ sơ (~${cv_years} năm) thấp hơn mức yêu cầu (~${jd_years} năm)${
-            Math.round(experiencePenalty) > 0 ? `, trừ ${Math.round(experiencePenalty)} điểm` : ''
-          }`
+        : `Kinh nghiệm hồ sơ (~${cv_years} năm) thấp hơn mức yêu cầu (~${jd_years} năm)`
     );
   } else if (cv_years > 0) {
     reasons.push(`Hồ sơ ghi nhận ~${cv_years} năm kinh nghiệm thực tế`);
