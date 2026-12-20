@@ -67,6 +67,7 @@ import LoadingSpinner from '@/components/common/LoadingSpinner';
 import SupportWidget from '@/components/common/SupportWidget';
 import OfflineBanner from '@/components/common/OfflineBanner';
 import { ConfirmProvider } from '@/components/common/ConfirmDialog';
+import { FirstUseGuideProvider } from '@/components/common/FirstUseGuide';
 import { AuthProvider } from '@/contexts/AuthContext';
 
 // Hồ sơ ứng tuyển nay nằm trong từng tin tuyển dụng; đường dẫn cũ (thông báo, liên kết đã lưu) vẫn dùng được
@@ -174,7 +175,9 @@ export default function App() {
   return (
     <AuthProvider>
       <ConfirmProvider>
-        <AppRoutes />
+        <FirstUseGuideProvider>
+          <AppRoutes />
+        </FirstUseGuideProvider>
         <AuthModal />
         {/* Nút hỗ trợ nổi: có ở mọi trang (công khai, ứng viên, nhà tuyển dụng, admin), nằm dưới các hộp thoại */}
         <SupportWidget />

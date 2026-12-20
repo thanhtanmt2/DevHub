@@ -12,6 +12,7 @@ import Logo from '@/components/common/Logo';
 import { RankHeaderPill } from '@/components/candidate/RankBadge';
 import { candidateApi } from '@/api/candidateApi';
 import { useConfirm } from '@/components/common/ConfirmDialog';
+import { useGuide } from '@/components/common/FirstUseGuide';
 import { stripEmoji } from '@/utils/stripEmoji';
 import { SUPPORT, telHref, mailHref } from '@/config/support';
 import { refreshThisTab } from '@/utils/refreshScreens';
@@ -327,7 +328,7 @@ const ADMIN_MENU = [
   ] },
 ];
 // Nhóm "Tài khoản & bảo mật" dùng chung; mỗi mục mở đúng tab trong trang /account
-const accountMenu = (user, candidate) => ({
+const accountMenu = (user, candidate, openGuide) => ({
   label: 'Tài khoản & bảo mật',
   items: [
     { to: '/account', icon: 'user', text: 'Thông tin cá nhân' },
@@ -338,12 +339,14 @@ const accountMenu = (user, candidate) => ({
     { to: '/forum/saved', icon: 'bookmark', text: 'Bài viết đã lưu' },
     { to: '/forum/messages', icon: 'mail', text: 'Tin nhắn diễn đàn' },
     ...(candidate ? [{ to: '/candidate/profile', icon: 'eye', text: 'Quyền riêng tư hồ sơ', hint: 'Chọn thông tin nhà tuyển dụng được xem' }] : []),
+    { onClick: openGuide, icon: 'lightbulb', text: 'Hướng dẫn sử dụng' },
     { href: mailHref(SUPPORT.email), icon: 'headset', text: 'Trợ giúp & hỗ trợ' },
   ],
 });
 
 function UserMenu({ user, roleLabel, groups, candidate, onLogout }) {
   const [open, setOpen] = useState(false);
+  const openGuide = useGuide();
   const ref = useRef(null);
   const closeTimer = useRef(null);
   const lastPointer = useRef('mouse');
@@ -374,6 +377,11 @@ function UserMenu({ user, roleLabel, groups, candidate, onLogout }) {
         </span>
       </>
     );
+    if (it.onClick) {
+      return (
+        <button key={it.text} type="button" onClick={() => { setOpen(false); it.onClick(); }} className={`${itemCls} w-full text-left`} role="menuitem">{inner}</button>
+      );
+    }
     return it.href
       ? <a key={it.text} href={it.href} className={itemCls} role="menuitem">{inner}</a>
       : <Link key={it.text} to={it.to} className={itemCls} role="menuitem">{inner}</Link>;
@@ -419,7 +427,7 @@ function UserMenu({ user, roleLabel, groups, candidate, onLogout }) {
             </Link>
 
             <div className="p-2">
-              {[...groups, accountMenu(user, candidate)].map((g, i) => (
+              {[...groups, accountMenu(user, candidate, openGuide)].map((g, i) => (
                 <div key={g.label} className={i > 0 ? 'mt-1 pt-1 border-t border-slate-100' : ''}>
                   <p className="px-3 pt-2 pb-1 text-[11px] font-bold uppercase tracking-wide text-slate-400">{g.label}</p>
                   {g.items.map(renderItem)}

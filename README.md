@@ -125,6 +125,31 @@ Mở trình duyệt tại http://localhost:5173
 
 ---
 
+## Lần đầu sử dụng
+
+Đăng ký ở góc trên bên phải, chọn vai trò, rồi bấm liên kết xác thực trong email. Chạy ở máy với `EMAIL_DISABLED=true` thì không có email này, hãy dùng ba tài khoản mẫu ở mục 4.
+
+Tài khoản mới đăng nhập sẽ thấy hướng dẫn từng bước ngay trên web. Xem lại ở menu tài khoản, mục **Hướng dẫn sử dụng**.
+
+**Ứng viên**
+1. Vào **Hồ sơ năng lực**, thêm kỹ năng và kinh nghiệm, hoặc bấm **Nhập từ CV** để AI điền giúp.
+2. Xem việc làm được gợi ý ở **Tổng quan**, hoặc tìm trong **Việc làm** và **Dự án thời vụ**, rồi bấm **Ứng tuyển**.
+3. Theo dõi kết quả và chọn giờ phỏng vấn ở **Hồ sơ ứng tuyển**.
+4. Được nhận vào dự án thì mở **Dự án của tôi** để làm và nộp công việc.
+
+**Nhà tuyển dụng**
+1. Điền **Hồ sơ doanh nghiệp** và chờ quản trị viên xác thực.
+2. Vào **Tin tuyển dụng & hồ sơ**, bấm **+ Đăng tin mới**. Tin hiển thị sau khi được duyệt.
+3. Mở từng tin để xem hồ sơ ứng tuyển, hoặc chủ động tìm người ở **Tìm ứng viên**.
+
+**Quản trị viên**
+1. Duyệt doanh nghiệp ở **Xác thực doanh nghiệp** và duyệt tin ở **Duyệt tin tuyển dụng**.
+2. Vào **Dự án nội bộ**, bấm **+ Tạo dự án mới** (Workspace được tạo kèm) rồi thêm vị trí cần tuyển.
+3. Đặt lịch phỏng vấn cho người ứng tuyển, chọn **Duyệt vào Workspace** khi đạt, rồi giao việc trong Workspace.
+4. Xong việc thì đóng dự án, chấm điểm từng thành viên và ghi nhận ở **Thanh toán**.
+
+---
+
 ## Kiểm thử và triển khai
 
 | Lệnh | Chạy ở | Việc |

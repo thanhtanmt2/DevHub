@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { authApi } from '@/api/authApi';
 import { isNetworkError } from '@/api/axiosInstance';
+import { remindGuide } from '@/utils/guideState';
 
 const AuthContext = createContext(null);
 // AuthProvider là một component React nhận children props và cung cấp AuthContext cho các component con
@@ -68,31 +69,31 @@ export const AuthProvider = ({ children }) => {
     setAuthModal(prev => ({ ...prev, view }));
   };
 
+  // Phần chung của mọi cách đăng nhập (mật khẩu, xác minh 2 bước, Google)
+  const startSession = ({ accessToken, user: signedIn }) => {
+    queryClient.clear();
+    localStorage.setItem('accessToken', accessToken);
+    remindGuide(signedIn.id);
+    setUser(signedIn);
+    return signedIn;
+  };
+
   const login = async (credentials) => {
     const { data } = await authApi.login(credentials);
     // Tài khoản bật xác minh 2 bước: chưa đăng nhập, trả về challenge để nhập mã gửi qua email
     if (data.data.requires_2fa) return { requires2fa: true, challenge: data.data.challenge, email: data.data.email };
-    queryClient.clear();
-    localStorage.setItem('accessToken', data.data.accessToken);
-    setUser(data.data.user);
-    return data.data.user;
+    return startSession(data.data);
   };
 
   // Bước 2 của đăng nhập có xác minh 2 bước
   const loginWithTwoFactor = async (challenge, code) => {
     const { data } = await authApi.loginTwoFactor(challenge, code);
-    queryClient.clear();
-    localStorage.setItem('accessToken', data.data.accessToken);
-    setUser(data.data.user);
-    return data.data.user;
+    return startSession(data.data);
   };
 
   const googleLogin = async (token) => {
     const { data } = await authApi.googleLogin(token);
-    queryClient.clear();
-    localStorage.setItem('accessToken', data.data.accessToken);
-    setUser(data.data.user);
-    return data.data.user;
+    return startSession(data.data);
   };
 
   const logout = async () => {
