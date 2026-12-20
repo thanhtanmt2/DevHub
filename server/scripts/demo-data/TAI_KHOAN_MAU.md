@@ -6,7 +6,7 @@
 
 | Vai trò | Email | Mật khẩu | Ghi chú |
 |---|---|---|---|
-| ADMIN | admin@devhub.vn | Admin@123456 | DevHub Admin |
+| ADMIN | admin@devhub.vn | Tự đặt, xem mục 4 phần cài đặt trong README | DevHub Admin |
 | CANDIDATE | dev1@gmail.com | 123456 | Nguyễn Văn Dev |
 | CANDIDATE | dev2@gmail.com | 123456 | Lê Thị Code |
 | EMPLOYER | employer@fpt.com | 123456 | Trần Nhà Tuyển Dụng |

@@ -2,8 +2,8 @@
 
 > **Đề tài Tiểu luận chuyên ngành – Công nghệ Phần mềm**
 > Trường Đại học Công nghệ Kỹ thuật TP.HCM – Khoa CNTT
->
-> 
+
+**Trang chạy thật:** https://devhubvn.up.railway.app
 
 ## Tổng quan
 
@@ -21,111 +21,152 @@ DevHub là nền tảng Hybrid Web Platform tích hợp:
 
 ## Tech Stack
 
-| Layer | Technology |
-|-------|-----------|
-| Frontend | React 18 + Vite + Tailwind CSS |
-| Backend | Node.js + Express.js |
-| Database | PostgreSQL + Sequelize ORM |
-| Auth | JWT (Access + Refresh Token) + RBAC |
-| Email | Nodemailer + Gmail SMTP |
+| Phần | Công nghệ |
+|------|-----------|
+| Giao diện | React 18 + Vite + Tailwind CSS |
+| Máy chủ | Node.js + Express.js |
+| Cơ sở dữ liệu | PostgreSQL + Sequelize ORM |
+| Đăng nhập | JWT (Access + Refresh Token), Google, phân quyền theo vai trò |
+| Email | Brevo (trang chạy thật), SMTP (chạy ở máy) |
+| AI | Mô hình Logistic Regression + TF-IDF gợi ý việc làm (`ml/`), Google Gemini đọc CV và mô tả công việc |
+| Kiểm thử, triển khai | Jest, Supertest, ESLint, GitHub Actions, Railway |
 
 ---
 
-## Cài đặt & Chạy Local
+## Cài đặt và chạy ở máy
 
 ### Yêu cầu
-- Node.js >= 18
-- PostgreSQL >= 14
 
-### 1. Clone & cài đặt
+- Node.js 20 trở lên (nhóm dùng bản 22)
+- PostgreSQL (nhóm dùng bản 18). Lệnh nạp dữ liệu cần `psql`: có trong `PATH`, hoặc PostgreSQL cài ở thư mục mặc định trên Windows.
+
+### 1. Tải mã nguồn và cài thư viện
 
 ```bash
-git clone <repo-url>
-cd tlcn
+git clone https://github.com/thanhtanmt2/DevHub.git
+cd DevHub
 
-# Cài dependencies backend
 cd server
 npm install
 
-# Cài dependencies frontend
 cd ../client
 npm install
 ```
 
 ### 2. Cấu hình môi trường
 
+Chép `server/.env.example` thành `server/.env` và `client/.env.example` thành `client/.env`.
+
+Trong `server/.env`, sửa các dòng sau, những dòng khác giữ nguyên:
+
+| Biến | Giá trị |
+|------|---------|
+| `DB_USER`, `DB_PASSWORD` | Tài khoản PostgreSQL ở máy bạn |
+| `JWT_SECRET`, `JWT_REFRESH_SECRET` | Hai chuỗi ngẫu nhiên khác nhau |
+| `EMAIL_DISABLED` | `true`, để dữ liệu mẫu không gửi thư thật |
+
+Các phần sau không bắt buộc, bỏ trống thì web vẫn chạy:
+
+| Chức năng | Biến cần điền |
+|-----------|---------------|
+| Gửi email | Đặt `EMAIL_DISABLED=false`, rồi điền `BREVO_API_KEY` và `EMAIL_FROM`, hoặc bốn biến `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USER`, `EMAIL_PASS` nếu dùng SMTP |
+| AI đọc CV và mô tả công việc | `GEMINI_API_KEY` |
+| Đăng nhập bằng Google | `GOOGLE_CLIENT_ID` trong `server/.env` và `VITE_GOOGLE_CLIENT_ID` trong `client/.env`, cùng một giá trị |
+
+> Không đưa tệp `.env` lên Git.
+
+### 3. Tạo cơ sở dữ liệu và nạp dữ liệu mẫu
+
+Tạo cơ sở dữ liệu trống tên `devhub_db` bằng pgAdmin, hoặc chạy câu SQL:
+
+```sql
+CREATE DATABASE devhub_db;
+```
+
+Sau đó nạp bảng và dữ liệu mẫu từ `server/database_dump.sql`:
+
 ```bash
-# Backend
 cd server
-cp .env.example .env
-# Chỉnh sửa .env với thông tin DB và email của bạn
+npm run db:import
 ```
 
+> Lệnh này **xóa và tạo lại toàn bộ bảng** trong cơ sở dữ liệu ghi ở `server/.env`. Chỉ chạy khi cài mới hoặc muốn đưa dữ liệu về ban đầu.
+
+### 4. Đặt mật khẩu để đăng nhập
+
+Dữ liệu mẫu có sẵn tài khoản cho cả ba vai trò:
+
+| Vai trò | Email |
+|---------|-------|
+| Quản trị viên | `admin@devhub.vn` |
+| Ứng viên | `dev1@gmail.com` |
+| Nhà tuyển dụng | `employer@fpt.com` |
+
+Đặt mật khẩu cho tài khoản muốn dùng trên cơ sở dữ liệu ở máy bạn (thay email và mật khẩu ở cuối lệnh):
+
 ```bash
-# Frontend
-cd client
-cp .env.example .env
-```
-
-### 3. Tạo database
-
-```bash
-# Tạo database PostgreSQL
-createdb devhub_db
-
-# Chạy migrations và seed data
 cd server
-npx sequelize-cli db:migrate
-npx sequelize-cli db:seed:all
+node -e "require('dotenv').config();const {User}=require('./src/models');require('bcryptjs').hash(process.argv[2],12).then(h=>User.update({password_hash:h},{where:{email:process.argv[1]}})).then(([n])=>{console.log(n?'Da dat mat khau':'Khong tim thay email');process.exit()})" admin@devhub.vn MatKhauCuaBan
 ```
 
-### 4. Chạy development
+### 5. Chạy
 
 ```bash
-# Terminal 1 – Backend (port 5000)
+# Cửa sổ 1: máy chủ, cổng 5000
 cd server
 npm run dev
 
-# Terminal 2 – Frontend (port 5173)
+# Cửa sổ 2: giao diện, cổng 5173
 cd client
 npm run dev
 ```
 
-Mở trình duyệt tại: http://localhost:5173
+Mở trình duyệt tại http://localhost:5173
 
 ---
 
-## Tài khoản mặc định
+## Kiểm thử và triển khai
 
-| Role | Email | Password |
-|------|-------|----------|
-| Admin | admin@devhub.vn | Admin@123456 |
+| Lệnh | Chạy ở | Việc |
+|------|--------|------|
+| `npm test` | `server` | Chạy toàn bộ kiểm thử, dùng cơ sở dữ liệu riêng `devhub_test` |
+| `npm run lint` | `server`, `client` | Kiểm tra quy ước viết mã |
+| `npm run build` | `client` | Build giao diện |
+
+Khi đẩy mã lên nhánh `main`, GitHub Actions chạy Build, Lint, Test và quét lộ khóa. Tất cả đạt thì mã được chuyển sang nhánh `production` và Railway tự triển khai. Không đẩy thẳng lên `production`.
+
+Quy ước viết mã và làm việc nhóm: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
 ## Cấu trúc dự án
 
 ```
-tlcn/
-├── client/                 # React Frontend
+DevHub/
+├── client/                  # Giao diện React
 │   └── src/
-│       ├── api/            # Axios + API calls
-│       ├── components/     # Reusable components
-│       ├── contexts/       # React Context (Auth)
-│       ├── layouts/        # Layout wrappers
-│       ├── pages/          # Page components
-│       └── utils/          # Helper functions
-├── server/                 # Node.js Backend
-│   └── src/
-│       ├── config/         # DB config
-│       ├── controllers/    # Business logic
-│       ├── middleware/     # Auth, RBAC, validation
-│       ├── models/         # Sequelize models (22 tables)
-│       ├── routes/         # Express routes
-│       ├── seeders/        # Initial data
-│       └── utils/          # Helpers, email, token
-├── DeCuongTieuLuan.md      # Đề cương gốc
-└── README.md
+│       ├── api/             # Gọi API
+│       ├── components/      # Thành phần dùng chung
+│       ├── contexts/        # Trạng thái đăng nhập
+│       ├── hooks/           # Hook dùng chung
+│       ├── layouts/         # Khung trang
+│       ├── pages/           # Các trang theo vai trò
+│       └── utils/           # Hàm hỗ trợ
+├── server/                  # Máy chủ Express
+│   ├── src/
+│   │   ├── config/          # Cấu hình cơ sở dữ liệu
+│   │   ├── controllers/     # Xử lý nghiệp vụ
+│   │   ├── middleware/      # Xác thực, phân quyền, kiểm tra dữ liệu
+│   │   ├── models/          # Bảng dữ liệu, mỗi bảng một tệp
+│   │   ├── routes/          # Đường dẫn API
+│   │   └── utils/           # Email, AI, tác vụ định kỳ
+│   ├── scripts/             # Nạp, xuất và tạo dữ liệu mẫu
+│   ├── test/                # Kiểm thử unit và API
+│   └── database_dump.sql    # Cấu trúc bảng và dữ liệu mẫu
+├── ml/                      # Huấn luyện và trọng số mô hình gợi ý việc làm
+├── .github/workflows/       # Pipeline CI/CD
+├── CONTRIBUTING.md          # Quy ước viết mã
+└── DeCuongTieuLuan.md       # Đề cương gốc
 ```
 
 ---
@@ -138,13 +179,29 @@ tlcn/
 | POST | `/api/auth/register` | Đăng ký tài khoản |
 | GET | `/api/auth/verify-email/:token` | Xác thực email |
 | POST | `/api/auth/login` | Đăng nhập |
+| POST | `/api/auth/login/2fa` | Nhập mã xác minh hai bước |
+| POST | `/api/auth/google` | Đăng nhập bằng Google |
 | POST | `/api/auth/refresh` | Làm mới access token |
 | POST | `/api/auth/logout` | Đăng xuất |
 | POST | `/api/auth/forgot-password` | Quên mật khẩu |
 | POST | `/api/auth/reset-password/:token` | Đặt lại mật khẩu |
 | GET | `/api/auth/me` | Thông tin user hiện tại |
 
-*(Các endpoints khác sẽ được bổ sung theo từng Phase)*
+### Các nhóm khác
+| Đường dẫn | Nội dung |
+|-----------|----------|
+| `/api/home` | Trang chủ, việc làm và dự án gợi ý |
+| `/api/jobs`, `/api/project-jobs` | Tin tuyển dụng, vị trí dự án thời vụ |
+| `/api/applications` | Ứng tuyển |
+| `/api/candidates` | Hồ sơ, CV, kỹ năng của ứng viên |
+| `/api/employer` | Chức năng của nhà tuyển dụng |
+| `/api/workspaces`, `/api/tasks` | Workspace Kanban, công việc |
+| `/api/forum` | Diễn đàn, tin nhắn |
+| `/api/notifications` | Thông báo |
+| `/api/admin` | Chức năng của quản trị viên |
+| `/api/skills`, `/api/upload` | Danh mục kỹ năng, tải tệp lên |
+
+Khai báo chi tiết nằm trong `server/src/routes/`.
 
 ---
 

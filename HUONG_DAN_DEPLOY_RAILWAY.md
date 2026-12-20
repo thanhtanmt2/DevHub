@@ -15,7 +15,7 @@ Chi phí dự kiến khoảng 5 đô mỗi tháng (gói Hobby). Tài khoản dù
 ## 1. Tạo dự án và cơ sở dữ liệu
 
 1. Railway → **New → Deploy PostgreSQL**. Đợi nó chạy xong (có dấu tích xanh).
-2. Trong cùng dự án: **New → GitHub Repo → chọn DevHub**, chọn nhánh đang dùng (ví dụ `tuan11`).
+2. Trong cùng dự án: **New → GitHub Repo → chọn DevHub**, chọn nhánh `production` và bật tự động triển khai (**Settings → Source**).
    - Lần đầu Railway sẽ tự build theo `package.json` ở thư mục gốc (đã chuẩn bị sẵn). Lần build đầu có thể báo lỗi vì chưa có biến môi trường, bỏ qua, làm bước 2.
 
 ## 2. Biến môi trường (dịch vụ DevHub → tab Variables)
@@ -73,13 +73,13 @@ npm run db:import:remote
 
 ## 6. Việc bắt buộc sau khi deploy (bảo mật)
 
-Dữ liệu mẫu có các tài khoản và mật khẩu đã ghi trong repo (ví dụ `admin@devhub.vn / Admin@123456`). Nếu repo công khai thì **ai cũng đăng nhập được quyền Admin** trên trang của bạn.
+Dữ liệu mẫu có sẵn tài khoản Admin và các tài khoản dùng thử. Không đổi mật khẩu thì **người khác có thể đăng nhập quyền Admin** trên trang của bạn.
 - Đăng nhập admin, **đổi mật khẩu ngay**; đổi hoặc khóa các tài khoản mẫu bạn không cần.
 - Hoặc để repo ở chế độ riêng tư.
 
 ## 7. Dùng hằng ngày
 
-- Push code lên nhánh đã chọn là Railway tự build và deploy lại (khoảng 2–4 phút).
+- Push code lên `main`. GitHub Actions kiểm tra đạt thì chuyển mã sang `production`, Railway tự build và deploy lại (khoảng 2–4 phút). Không push thẳng lên `production`.
 - Xem lỗi: dịch vụ → **Deployments → View logs**.
 - Xem chi phí: **Usage** ở thanh bên. Nên đặt cảnh báo/giới hạn chi tiêu trong phần này.
 - Khi nâng schema cơ sở dữ liệu (thêm bảng/cột mới), chạy lại mục 5 hoặc chạy script migrate tương ứng trỏ vào cơ sở dữ liệu Railway.
