@@ -72,16 +72,22 @@ export default function ScheduleInterviewPage() {
   const [savingAvailability, setSavingAvailability] = useState(false);
 
   useEffect(() => {
-    if (app && !initialized) {
-      const firstInterviewer = (scheduleRes?.data?.interviewers || []).find((i) => i.is_active !== false);
+    // Chờ tải xong cả hồ sơ lẫn danh sách người phỏng vấn rồi mới điền form,
+    // để link Meet mặc định lấy đúng của người phỏng vấn được chọn (không bị trống vì danh sách tải sau)
+    if (app && !loadingSchedule && !initialized) {
+      const active = (scheduleRes?.data?.interviewers || []).filter((i) => i.is_active !== false);
+      const person =
+        active.find((i) => i.id === app.interviewer_id) ||
+        active.find((i) => app.interviewer_name && i.name.toLowerCase() === app.interviewer_name.toLowerCase()) ||
+        active[0];
       setForm({
         interview_date: app.interview_time
           ? toLocalDateInput(app.interview_time)
           : toLocalDateInput(new Date(Date.now() + 86400000)),
         interview_time: app.interview_time ? toLocalTimeInput(app.interview_time) : '',
         interview_duration: app.interview_duration || 30,
-        interviewer_id: app.interviewer_id || '',
-        meet_url: app.meet_url || firstInterviewer?.default_meet_url || '',
+        interviewer_id: app.interviewer_id || person?.id || '',
+        meet_url: app.meet_url || person?.default_meet_url || '',
         interview_note: app.interview_note || '',
       });
       if (app.status === 'INTERVIEW' && !app.interview_time) {
@@ -89,7 +95,7 @@ export default function ScheduleInterviewPage() {
       }
       setInitialized(true);
     }
-  }, [app, initialized, scheduleRes]);
+  }, [app, initialized, scheduleRes, loadingSchedule]);
 
   const allInterviews = scheduleRes?.data?.data || [];
   const interviewers = (scheduleRes?.data?.interviewers || []).filter((i) => i.is_active !== false);
@@ -103,11 +109,15 @@ export default function ScheduleInterviewPage() {
   const effectiveInterviewerId = selectedInterviewer?.id || '';
   const effectiveInterviewerName = selectedInterviewer?.name || 'Chưa chọn người phỏng vấn';
 
+  // Link đang trống hoặc là phòng Meet mặc định của một người phỏng vấn → đổi theo người được chọn
+  // (tránh gửi nhầm phòng của người khác); link tự nhập thì giữ nguyên
+  const isDefaultMeetLink = (url) => !url || interviewers.some((i) => i.default_meet_url && i.default_meet_url === url);
+
   const handleSelectInterviewer = (person) => {
     setForm((prev) => ({
       ...prev,
       interviewer_id: person.id,
-      meet_url: prev.meet_url || person.default_meet_url || '',
+      meet_url: isDefaultMeetLink(prev.meet_url) ? person.default_meet_url || '' : prev.meet_url,
     }));
   };
 
@@ -129,7 +139,7 @@ export default function ScheduleInterviewPage() {
         setForm((prev) => ({
           ...prev,
           interviewer_id: created.id,
-          meet_url: prev.meet_url || created.default_meet_url || '',
+          meet_url: isDefaultMeetLink(prev.meet_url) ? created.default_meet_url || '' : prev.meet_url,
         }));
       }
       setNewInterviewer({ name: '', title: '', email: '', default_meet_url: '' });
@@ -793,6 +803,17 @@ export default function ScheduleInterviewPage() {
                 onChange={(e) => setForm({ ...form, meet_url: e.target.value })}
                 required
               />
+              {/* Người được chọn chưa có phòng Meet mặc định → nhắc thêm để lần sau tự điền */}
+              {selectedInterviewer && !selectedInterviewer.default_meet_url && (
+                <p className="mt-1.5 text-xs text-slate-500">
+                  {selectedInterviewer.name} chưa có link Meet mặc định nên ô này để trống. Thêm link ở nút{' '}
+                  <strong>Sửa</strong> trong{' '}
+                  <Link to="/admin/projects/interviewers" className="text-primary-700 font-semibold hover:underline">
+                    Trang quản lý DS
+                  </Link>{' '}
+                  để lần sau tự điền.
+                </p>
+              )}
             </div>
 
             <div>

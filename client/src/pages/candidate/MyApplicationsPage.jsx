@@ -141,7 +141,10 @@ export default function MyApplicationsPage() {
     }
   };
 
-  const projectApps = projectAppsRes?.data?.data || [];
+  // Dự án đã nghiệm thu và đóng không hiện ở đây nữa cho gọn; xem lại ở "Dự án của tôi" → "Đã kết thúc"
+  const allProjectApps = projectAppsRes?.data?.data || [];
+  const projectApps = allProjectApps.filter(a => a.ProjectJob?.Project?.status !== 'COMPLETED');
+  const finishedCount = allProjectApps.length - projectApps.length;
   const companyApps = companyAppsRes?.data?.data || [];
   const appDetail = detailRes?.data?.data;
   // project_id → workspace_id (chỉ Workspace còn tham gia)
@@ -235,7 +238,7 @@ export default function MyApplicationsPage() {
           {projectApps.length === 0 ? (
             <div className="card text-center py-12">
               <IconBadge name="folder" size="lg" className="mx-auto mb-2" />
-              <p className="text-gray-500 font-medium">Bạn chưa ứng tuyển vị trí dự án nào</p>
+              <p className="text-gray-500 font-medium">{finishedCount ? 'Bạn không có đơn ứng tuyển dự án nào đang xử lý' : 'Bạn chưa ứng tuyển vị trí dự án nào'}</p>
               <p className="text-xs text-gray-400 mt-1">Khám phá các dự án nội bộ đang tìm kiếm nhân sự thời vụ</p>
               <Link to="/projects" className="btn-primary mt-4 inline-block">Khám phá dự án ngay</Link>
             </div>
@@ -723,6 +726,12 @@ export default function MyApplicationsPage() {
                 </div>
               ))}
             </div>
+          )}
+          {finishedCount > 0 && (
+            <p className="text-xs text-gray-500 text-center mt-4">
+              {finishedCount} dự án đã nghiệm thu và kết thúc được chuyển sang{' '}
+              <Link to="/candidate/workspaces" className="text-primary-600 hover:underline font-medium">Dự án của tôi</Link>.
+            </p>
           )}
         </div>
       )}

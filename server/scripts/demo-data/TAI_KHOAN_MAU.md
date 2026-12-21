@@ -9,24 +9,24 @@
 | ADMIN | admin@devhub.vn | Tự đặt, xem mục 4 phần cài đặt trong README | DevHub Admin |
 | CANDIDATE | dev1@gmail.com | 123456 | Nguyễn Văn Dev |
 | CANDIDATE | dev2@gmail.com | 123456 | Lê Thị Code |
-| EMPLOYER | employer@fpt.com | 123456 | Trần Nhà Tuyển Dụng |
+| EMPLOYER | employer@fpt.com | 123456 | FPT Software |
 
 ## 2. Nhà tuyển dụng mẫu — mật khẩu: `123456`
 
-| Email | Người phụ trách | Doanh nghiệp | Xác thực | Tin đã đăng | Đang tuyển |
-|---|---|---|---|---|---|
-| hr.anhduong@demo.devhub.vn | Bùi Thanh Tâm | MISA | Đã xác thực | 5 | 4 |
-| hr.bachduong@demo.devhub.vn | Đỗ Tuấn Kiệt | Công ty TNHH Phần mềm Bạch Dương | Bị từ chối | 0 | 0 |
-| hr.bienxanh@demo.devhub.vn | Đặng Thị Hồng Nhung | Rikkeisoft | Đã xác thực | 4 | 4 |
-| hr.camtu@demo.devhub.vn | Trần Minh Châu | VNPAY | Đã xác thực | 5 | 4 |
-| hr.canhdieu@demo.devhub.vn | Võ Ngọc Mai | Tiki | Đã xác thực | 5 | 4 |
-| hr.giodong@demo.devhub.vn | Hoàng Văn Thắng | Giao Hàng Nhanh | Đã xác thực | 3 | 2 |
-| hr.hongnac@demo.devhub.vn | Ngô Khánh Linh | Be Group | Đã xác thực | 4 | 3 |
-| hr.lachong@demo.devhub.vn | Lý Mỹ Duyên | VNPT | Đã xác thực | 4 | 3 |
-| hr.longvan@demo.devhub.vn | Vũ Đình Khôi | Công ty TNHH Giải pháp An ninh mạng Long Vân | Chờ duyệt | 0 | 0 |
-| hr.ronvang@demo.devhub.vn | Phạm Quốc Bảo | MoMo | Đã xác thực | 5 | 4 |
-| hr.saoviet@demo.devhub.vn | Nguyễn Thu Hà | NashTech | Đã xác thực | 5 | 4 |
-| hr.tana@demo.devhub.vn | Lê Hoàng Yến | KMS Technology | Đã xác thực | 4 | 4 |
+| Email | Doanh nghiệp (tên tài khoản) | Xác thực | Tin đã đăng | Đang tuyển |
+|---|---|---|---|---|
+| hr.anhduong@demo.devhub.vn | MISA | Đã xác thực | 5 | 4 |
+| hr.bachduong@demo.devhub.vn | Công ty TNHH Phần mềm Bạch Dương | Bị từ chối | 0 | 0 |
+| hr.bienxanh@demo.devhub.vn | Rikkeisoft | Đã xác thực | 4 | 4 |
+| hr.camtu@demo.devhub.vn | VNPAY | Đã xác thực | 5 | 4 |
+| hr.canhdieu@demo.devhub.vn | Tiki | Đã xác thực | 5 | 4 |
+| hr.giodong@demo.devhub.vn | Giao Hàng Nhanh | Đã xác thực | 3 | 2 |
+| hr.hongnac@demo.devhub.vn | Be Group | Đã xác thực | 4 | 3 |
+| hr.lachong@demo.devhub.vn | VNPT | Đã xác thực | 4 | 3 |
+| hr.longvan@demo.devhub.vn | Công ty TNHH Giải pháp An ninh mạng Long Vân | Chờ duyệt | 0 | 0 |
+| hr.ronvang@demo.devhub.vn | MoMo | Đã xác thực | 5 | 4 |
+| hr.saoviet@demo.devhub.vn | NashTech | Đã xác thực | 5 | 4 |
+| hr.tana@demo.devhub.vn | KMS Technology | Đã xác thực | 4 | 4 |
 
 ## 3. Ứng viên mẫu — mật khẩu: `123456`
 

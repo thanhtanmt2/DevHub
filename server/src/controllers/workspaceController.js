@@ -494,15 +494,16 @@ exports.getWorkspaceDetail = async (req, res, next) => {
   try {
     const workspace = await Workspace.findByPk(req.params.id, {
       include: [
-        { model: Project },
+        // Chủ dự án (Admin tạo dự án): hiện ở tab Thành viên để thành viên nhắn tin khi cần
+        { model: Project, include: [{ model: User, as: 'creator', attributes: ['id', 'full_name', 'avatar_url'] }] },
         { model: WorkspaceColumn, as: 'Columns', separate: true, order: [['position', 'ASC'], ['created_at', 'ASC']] },
-        { 
+        {
           model: WorkspaceMember,
           include: [
             {
               model: CandidateProfile,
               attributes: ['id', 'professional_title', 'avatar_url', 'user_id'],
-              include: [{ model: User, attributes: ['full_name', 'email'] }]
+              include: [{ model: User, attributes: ['id', 'full_name', 'email', 'avatar_url'] }]
             },
             { model: ProjectJob, attributes: ['id', 'title', 'budget'] }
           ],

@@ -522,15 +522,30 @@ export default function AuthModal() {
               {/* Hidden dummy inputs để đánh lừa trình duyệt không autofill */}
               <input type="text" style={{ display: 'none' }} />
               <input type="password" style={{ display: 'none' }} />
+              {/* Chọn vai trò trước: tài khoản doanh nghiệp đứng tên công ty, không phải tên người */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Họ và tên</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Tôi là</label>
+                <select
+                  className="input-field"
+                  value={registerForm.role}
+                  onChange={(e) => setRegisterForm({ ...registerForm, role: e.target.value })}
+                >
+                  <option value="CANDIDATE">Người tìm việc / Freelancer</option>
+                  <option value="EMPLOYER">Nhà tuyển dụng / Doanh nghiệp</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="register-name" className="block text-sm font-medium text-gray-700 mb-1">
+                  {registerForm.role === 'EMPLOYER' ? 'Tên doanh nghiệp' : 'Họ và tên'}
+                </label>
                 <input
+                  id="register-name"
                   type="text"
                   name="fullname_devhub"
                   autoComplete="new-password"
                   required
                   className="input-field"
-                  placeholder="Nguyễn Văn A"
+                  placeholder={registerForm.role === 'EMPLOYER' ? 'Công ty TNHH ABC' : 'Nguyễn Văn A'}
                   value={registerForm.full_name}
                   onChange={(e) => setRegisterForm({ ...registerForm, full_name: e.target.value })}
                 />
@@ -547,17 +562,6 @@ export default function AuthModal() {
                   value={registerForm.email}
                   onChange={(e) => setRegisterForm({ ...registerForm, email: e.target.value })}
                 />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Tôi là</label>
-                <select
-                  className="input-field"
-                  value={registerForm.role}
-                  onChange={(e) => setRegisterForm({ ...registerForm, role: e.target.value })}
-                >
-                  <option value="CANDIDATE">Người tìm việc / Freelancer</option>
-                  <option value="EMPLOYER">Nhà tuyển dụng / Doanh nghiệp</option>
-                </select>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Mật khẩu</label>

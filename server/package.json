@@ -19,6 +19,7 @@
     "db:import": "node scripts/import-db.js",
     "db:import:remote": "node scripts/import-db-remote.js",
     "db:seed-demo": "node scripts/seed-demo.js",
+    "db:prepare-demo": "node scripts/prepare-demo.js",
     "db:seed-forum": "node scripts/seed-forum.js",
     "db:seed-avatars": "node scripts/seed-avatars.js"
   },

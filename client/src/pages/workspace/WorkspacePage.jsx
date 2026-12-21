@@ -18,6 +18,8 @@ import { stripEmoji } from '@/utils/stripEmoji';
 import WorkspaceForum from '@/components/forum/WorkspaceForum';
 import BoardSettingsModal from './BoardSettingsModal';
 import AiTaskModal from './AiTaskModal';
+import MemberInfoCard from './MemberInfoCard';
+import UserAvatar from '@/components/common/Avatar';
 import { COLUMN_COLORS, COLUMN_COLOR_KEYS, MAX_CUSTOM_COLUMNS, buildBoardColumns } from './boardColumns';
 
 // ─── Thu phóng khung làm việc ────────────────────────────────────
@@ -98,25 +100,27 @@ const isHttpUrl = (s) => /^https?:\/\/\S+$/i.test(s.trim());
 const formatDateTime = (d) => new Date(d).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 // ─── Helper: Avatar initials ──────────────────────────────────────────────────
-function Avatar({ name, size = 'sm', className = '', onClick }) {
+function Avatar({ name, size = 'sm', className = '', onClick, title }) {
   const initials = name?.split(' ').map(n => n[0]).slice(-2).join('').toUpperCase() || '?';
-  const sz = size === 'sm' ? 'w-7 h-7 text-xs' : 'w-9 h-9 text-sm';
+  const sz = size === 'xs' ? 'w-6 h-6 text-[0.625rem]' : size === 'sm' ? 'w-7 h-7 text-xs' : 'w-9 h-9 text-sm';
   const colors = ['bg-primary-500','bg-primary-600','bg-sky-500','bg-primary-700','bg-sky-600','bg-primary-400'];
   const color = colors[(name?.charCodeAt(0) || 0) % colors.length];
   return (
-    <div onClick={onClick} className={`${sz} ${color} rounded-full flex items-center justify-center text-white font-bold flex-shrink-0 ${className}`}>
+    <div onClick={onClick} title={title} className={`${sz} ${color} rounded-full flex items-center justify-center text-white font-bold flex-shrink-0 ${className}`}>
       {initials}
     </div>
   );
 }
 
 // ─── Task Card (Kanban) ───────────────────────────────────────────────────────
+// Thẻ gọn kiểu Jira: nhãn → tiêu đề (tối đa 2 dòng) → một hàng ưu tiên, hạn, công việc con, người làm
 function TaskCard({ task, onClick, provided, snapshot, isMine }) {
   const pm = PRIORITY_META[task.priority] || PRIORITY_META.MEDIUM;
   const totalSubs = task.SubTasks?.length || 0;
   const doneSubs = task.SubTasks?.filter(s => s.is_done).length || 0;
   const isOverdue = isTaskOverdue(task);
   const needsRevision = task.status === 'IN_PROGRESS' && task.review_status === 'REVISION_REQUIRED';
+  const assignees = task.Assignees || [];
 
   return (
     <div
@@ -125,85 +129,77 @@ function TaskCard({ task, onClick, provided, snapshot, isMine }) {
       {...provided.dragHandleProps}
       onClick={onClick}
       title={isMine ? 'Task của bạn' : undefined}
-      className={`bg-white rounded-xl border border-gray-100 border-l-4 ${pm.bar} shadow-sm p-3 cursor-pointer
+      className={`bg-white rounded-lg border border-gray-200/70 border-l-[3px] ${pm.bar} shadow-sm px-2.5 py-2 cursor-pointer
         hover:shadow-md transition-all select-none
         ${isMine ? 'ring-1 ring-primary-300' : ''}
         ${snapshot.isDragging ? 'shadow-xl ring-2 ring-primary-400 rotate-1' : ''}`}
     >
-      {/* Labels */}
-      {task.labels?.length > 0 && (
-        <div className="flex flex-wrap gap-1 mb-2">
-          {task.labels.map(l => (
-            <span key={l} className={`text-[0.625rem] px-1.5 py-0.5 rounded font-medium ${LABEL_COLORS[l] || 'bg-gray-100 text-gray-600'}`}>
+      {/* Nhãn + "Cần chỉnh sửa" chung một hàng */}
+      {(task.labels?.length > 0 || needsRevision) && (
+        <div className="flex flex-wrap gap-1 mb-1">
+          {needsRevision && (
+            <span className="text-[0.625rem] leading-4 px-1.5 rounded font-semibold bg-orange-100 text-orange-700">
+              <span title="Bị yêu cầu chỉnh sửa khi nghiệm thu"><Icon name="undo" className="w-2.5 h-2.5 mr-0.5" />Cần sửa</span>
+            </span>
+          )}
+          {task.labels?.map(l => (
+            <span key={l} className={`text-[0.625rem] leading-4 px-1.5 rounded font-medium ${LABEL_COLORS[l] || 'bg-gray-100 text-gray-600'}`}>
               {l}
             </span>
           ))}
         </div>
       )}
 
-      {/* Bị yêu cầu chỉnh sửa sau nghiệm thu */}
-      {needsRevision && (
-        <span className="inline-block text-[0.625rem] px-1.5 py-0.5 rounded font-semibold bg-orange-100 text-orange-700 mb-1.5">
-          <Icon name="undo" className="w-3 h-3 mr-0.5" />Cần chỉnh sửa
-        </span>
-      )}
-
-      {/* Title */}
-      {/* Không gạch ngang task Hoàn thành: cột + dấu "Xong" đã đủ phân biệt (thẻ giữ nguyên màu như các cột khác) */}
-      <p className="text-sm font-semibold text-gray-900 leading-snug mb-2">
+      {/* Tiêu đề: tối đa 2 dòng, rê chuột xem đủ. Không gạch ngang task Hoàn thành (cột + dấu xong đã đủ phân biệt) */}
+      <p className="text-[0.8125rem] font-medium text-gray-900 leading-snug line-clamp-2 break-words" title={task.title}>
         {task.title}
       </p>
 
-      {/* Priority + Deadline */}
-      <div className="flex items-center gap-1.5 mb-2.5 text-xs">
-        <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-medium ${pm.color}`}>
-          <span className={`inline-block w-1.5 h-1.5 rounded-full mr-1.5 align-middle ${pm.dot}`} />{pm.label}
-        </span>
+      {/* Một hàng thông tin. Ưu tiên "Bình thường" là mặc định nên chỉ thể hiện qua vạch màu bên trái */}
+      <div className="flex items-end gap-2 mt-1.5 text-[0.6875rem] text-gray-500">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 flex-1 min-w-0 pb-0.5">
+        {task.priority && task.priority !== 'MEDIUM' && (
+          <span className={`inline-flex items-center gap-1 font-medium ${pm.color.split(' ')[0]}`} title={`Ưu tiên: ${pm.label}`}>
+            <span className={`w-1.5 h-1.5 rounded-full ${pm.dot}`} />{pm.label}
+          </span>
+        )}
         {task.deadline && (
-          <span className={`ml-auto ${isOverdue ? 'text-red-500 font-semibold' : 'text-gray-400'}`}>
+          <span className={isOverdue ? 'text-red-500 font-semibold' : ''} title={isOverdue ? 'Đã quá hạn' : 'Hạn hoàn thành'}>
             <Icon name={isOverdue ? 'alert' : 'calendar'} className="w-3 h-3 mr-0.5" />
             {new Date(task.deadline).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}
           </span>
         )}
-      </div>
-
-      {/* Sub-task progress */}
-      {totalSubs > 0 && (
-        <div className="mb-2.5">
-          <div className="flex justify-between text-[0.625rem] text-gray-400 mb-0.5">
-            <span>Công việc con</span>
-            <span>{doneSubs}/{totalSubs}</span>
-          </div>
-          <div className="w-full bg-gray-100 rounded-full h-1">
-            <div
-              className="bg-primary-500 h-1 rounded-full transition-all"
-              style={{ width: `${totalSubs ? (doneSubs / totalSubs) * 100 : 0}%` }}
-            />
-          </div>
+        {totalSubs > 0 && (
+          <span className={doneSubs === totalSubs ? 'text-green-600' : ''} title={`Công việc con: xong ${doneSubs}/${totalSubs}`}>
+            <svg className="inline-block w-3 h-3 mr-0.5 -mt-px" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="3" /><path d="M8 12l3 3 5-6" />
+            </svg>{doneSubs}/{totalSubs}
+          </span>
+        )}
+        {task.status === 'DONE' && (
+          <span className="text-green-600" title="Đã nghiệm thu" aria-label="Đã nghiệm thu">
+            <Icon name="check" className="w-3.5 h-3.5" strokeWidth={2.5} />
+          </span>
+        )}
         </div>
-      )}
 
-      {/* Footer: Assignees + completion */}
-      <div className="flex items-center justify-between mt-1">
-        <div className="flex -space-x-1.5">
-          {task.Assignees?.slice(0, 3).map(a => (
-            <Avatar
-              key={a.id}
-              name={a.CandidateProfile?.User?.full_name}
-              size="sm"
-              className="ring-2 ring-white"
-            />
+        {/* Người làm (tối đa 2 ảnh + số còn lại) */}
+        <div className="flex -space-x-2 flex-shrink-0">
+          {assignees.slice(0, 2).map(a => (
+            <Avatar key={a.id} name={a.CandidateProfile?.User?.full_name} title={a.CandidateProfile?.User?.full_name} size="xs" className="ring-2 ring-white" />
           ))}
-          {(task.Assignees?.length || 0) > 3 && (
-            <div className="w-7 h-7 bg-gray-200 rounded-full ring-2 ring-white flex items-center justify-center text-[0.625rem] text-gray-600 font-bold">
-              +{task.Assignees.length - 3}
+          {assignees.length > 2 && (
+            <div className="w-6 h-6 bg-gray-200 rounded-full ring-2 ring-white flex items-center justify-center text-[0.625rem] text-gray-600 font-bold"
+              title={assignees.slice(2).map(a => a.CandidateProfile?.User?.full_name).join(', ')}>
+              +{assignees.length - 2}
             </div>
           )}
-          {(!task.Assignees?.length) && (
-            <span className="text-[0.625rem] text-gray-400">Chưa giao</span>
+          {!assignees.length && (
+            <div className="w-6 h-6 rounded-full border border-dashed border-gray-300 flex items-center justify-center text-gray-300" title="Chưa giao">
+              <Icon name="user" className="w-3 h-3" />
+            </div>
           )}
         </div>
-        {task.status === 'DONE' && <span className="text-[0.625rem] text-green-500 font-semibold"><Icon name="check" className="w-3 h-3 mr-0.5" strokeWidth={2.5} />Xong</span>}
       </div>
     </div>
   );
@@ -1824,6 +1820,26 @@ export default function WorkspacePage() {
   // Quyền đổi vai trò / xóa thành viên (khớp với kiểm tra ở backend)
   const canManageMembers = isAdmin() && !isClosed; // chỉ Admin thêm/xóa thành viên, cử/gỡ Lead
   const [showAddMember, setShowAddMember] = useState(false);
+  // Thẻ thông tin thành viên (tab Thành viên): { person, stats, profileLink, memberId }
+  const [memberCard, setMemberCard] = useState(null);
+  const owner = workspace?.Project?.creator; // Admin tạo dự án
+  const openMemberCard = (m) => {
+    const p = m.CandidateProfile;
+    const mine = allTasks.filter(t => t.status !== 'CANCELLED' && t.Assignees?.some(a => a.id === m.id));
+    const profileId = m.candidate_profile_id || p?.id;
+    setMemberCard({
+      person: {
+        userId: p?.user_id || p?.User?.id, name: p?.User?.full_name, avatar: p?.User?.avatar_url || p?.avatar_url, title: p?.professional_title,
+        role: m.role, position: m.ProjectJob?.title, joinedAt: m.joined_at, email: canManage ? p?.User?.email : null,
+      },
+      stats: { open: mine.filter(t => t.status !== 'DONE').length, done: mine.filter(t => t.status === 'DONE').length, overdue: mine.filter(isTaskOverdue).length },
+      profileLink: isAdmin() && profileId ? `/admin/candidates/${profileId}` : null,
+      memberId: m.id,
+    });
+  };
+  const openOwnerCard = () => setMemberCard({
+    person: { userId: owner.id, name: owner.full_name, avatar: owner.avatar_url, title: 'Ban quản lý dự án', role: 'OWNER' },
+  });
 
   const updateRoleMut = useMutation({
     mutationFn: ({ memberId, role }) => workspaceApi.updateMemberRole(id, memberId, role),
@@ -2098,17 +2114,15 @@ export default function WorkspacePage() {
               className={`text-xs px-2.5 py-1.5 rounded-md transition-all ${activeSection === 'forum' ? 'bg-white shadow text-gray-800' : 'text-gray-500'}`}>
               <Icon name="comments" className="w-3.5 h-3.5 mr-1" />Diễn đàn
             </button>
+            <button onClick={() => setActiveSection('members')}
+              className={`text-xs px-2.5 py-1.5 rounded-md transition-all ${activeSection === 'members' ? 'bg-white shadow text-gray-800' : 'text-gray-500'}`}>
+              <Icon name="users" className="w-3.5 h-3.5 mr-1" />Thành viên
+            </button>
             {canManage && (
-              <>
-                <button onClick={() => setActiveSection('members')}
-                  className={`text-xs px-2.5 py-1.5 rounded-md transition-all ${activeSection === 'members' ? 'bg-white shadow text-gray-800' : 'text-gray-500'}`}>
-                  <Icon name="users" className="w-3.5 h-3.5 mr-1" />Thành viên
-                </button>
-                <button onClick={() => setActiveSection('logs')}
-                  className={`text-xs px-2.5 py-1.5 rounded-md transition-all ${activeSection === 'logs' ? 'bg-white shadow text-gray-800' : 'text-gray-500'}`}>
-                  <Icon name="history" className="w-3.5 h-3.5 mr-1" />Nhật ký
-                </button>
-              </>
+              <button onClick={() => setActiveSection('logs')}
+                className={`text-xs px-2.5 py-1.5 rounded-md transition-all ${activeSection === 'logs' ? 'bg-white shadow text-gray-800' : 'text-gray-500'}`}>
+                <Icon name="history" className="w-3.5 h-3.5 mr-1" />Nhật ký
+              </button>
             )}
           </div>
 
@@ -2320,7 +2334,7 @@ export default function WorkspacePage() {
           <div className="max-w-3xl mx-auto">
             <div className="bg-white rounded-2xl border shadow-sm overflow-hidden">
               <div className="flex items-center justify-between px-5 py-4 border-b bg-gray-50">
-                <h3 className="font-bold text-gray-800">Quản lý thành viên ({members.length})</h3>
+                <h3 className="font-bold text-gray-800">{canManage ? 'Quản lý thành viên' : 'Thành viên dự án'} ({members.length})</h3>
                 {canManageMembers && (
                   <button onClick={() => setShowAddMember(v => !v)} className="btn-primary text-xs py-1.5 px-3">
                     {showAddMember ? 'Đóng' : '+ Thêm thành viên'}
@@ -2367,23 +2381,54 @@ export default function WorkspacePage() {
               </div>
 
               <div className="divide-y">
+                {/* Chủ dự án: thành viên nhắn tin cho Admin khi cần trao đổi */}
+                {owner && (
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3 bg-amber-50/40">
+                    <div className="flex items-center gap-3 flex-1 min-w-[12rem]">
+                    <button type="button" onClick={openOwnerCard} className="flex-shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400" title="Xem thông tin" aria-label={`Xem thông tin ${owner.full_name}`}>
+                      <UserAvatar name={owner.full_name} src={owner.avatar_url} size="sm" />
+                    </button>
+                    <div className="flex-1 min-w-0">
+                      <button type="button" onClick={openOwnerCard} className="text-sm font-medium text-gray-900 hover:text-primary-700 hover:underline text-left">
+                        {owner.full_name}
+                      </button>{' '}
+                      {owner.id === user?.id && <span className="text-xs text-primary-700">(bạn)</span>}
+                      <p className="text-xs text-gray-400 truncate">Ban quản lý dự án</p>
+                    </div>
+                    </div>
+                    <div className="flex items-center gap-2 ml-auto">
+                    <span className="text-xs font-medium px-2 py-1 rounded-lg border bg-amber-50 text-amber-700 border-amber-200 flex-shrink-0">Chủ dự án</span>
+                    {owner.id !== user?.id && (
+                      <Link to={`/forum/messages?with=${owner.id}`} title={`Nhắn tin cho ${owner.full_name}`} aria-label={`Nhắn tin cho ${owner.full_name}`}
+                        className="text-xs text-primary-700 hover:text-primary-800 px-2 py-1 rounded hover:bg-primary-50 transition-colors flex-shrink-0">
+                        <Icon name="chat" className="w-3.5 h-3.5 mr-1" />Nhắn tin
+                      </Link>
+                    )}
+                    </div>
+                  </div>
+                )}
                 {members.map(m => {
                   const name = m.CandidateProfile?.User?.full_name;
                   const email = m.CandidateProfile?.User?.email;
+                  const peerId = m.CandidateProfile?.user_id || m.CandidateProfile?.User?.id;
                   const isMe = m.CandidateProfile?.user_id === user?.id;
                   const canModify = canManageMembers && !isMe;
                   return (
-                    <div key={m.id} className="flex items-center gap-3 px-5 py-3">
-                      <Avatar name={name} size="sm" />
+                    <div key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3">
+                      <div className="flex items-center gap-3 flex-1 min-w-[12rem]">
+                      <button type="button" onClick={() => openMemberCard(m)} className="flex-shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400" title="Xem thông tin" aria-label={`Xem thông tin ${name}`}>
+                        <UserAvatar name={name} src={m.CandidateProfile?.User?.avatar_url || m.CandidateProfile?.avatar_url} size="sm" />
+                      </button>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-gray-900">
-                          {isAdmin() && (m.candidate_profile_id || m.CandidateProfile?.id) ? (
-                            <Link to={`/admin/candidates/${m.candidate_profile_id || m.CandidateProfile?.id}`} target="_blank" rel="noopener noreferrer" className="hover:text-primary-700 hover:underline" title="Xem hồ sơ chi tiết ứng viên">{name}</Link>
-                          ) : name}{' '}
+                          <button type="button" onClick={() => openMemberCard(m)} className="hover:text-primary-700 hover:underline text-left" title="Xem thông tin thành viên">{name}</button>{' '}
                           {isMe && <span className="text-xs text-primary-700">(bạn)</span>}
                         </p>
-                        <p className="text-xs text-gray-400 truncate">{email}</p>
+                        <p className="text-xs text-gray-400 truncate">{[m.ProjectJob?.title, canManage ? email : null].filter(Boolean).join(' · ')}</p>
                       </div>
+                      </div>
+                      {/* Nhóm nút: màn hình hẹp tự xuống dòng riêng */}
+                      <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 ml-auto">
                       {/* Khối lượng việc hiện tại → để Lead/Admin chia việc đều */}
                       <span className="text-[0.6875rem] text-gray-500 flex-shrink-0" title="Số task đang thực hiện (chưa nghiệm thu)">
                         <Icon name="clipboard" className="w-3.5 h-3.5 mr-1" />{workload[m.id] || 0} task
@@ -2413,15 +2458,27 @@ export default function WorkspacePage() {
                           Gỡ Lead
                         </button>
                       )}
-                      {/* Role selector */}
-                      <select
-                        className="text-xs border border-gray-200 rounded-lg px-2 py-1.5 bg-white focus:outline-none focus:ring-1 focus:ring-primary-400"
-                        value={m.role || 'MEMBER'}
-                        onChange={e => updateRoleMut.mutate({ memberId: m.id, role: e.target.value })}
-                        disabled={!canModify || updateRoleMut.isPending}
-                      >
-                        {ROLE_OPTIONS.map(k => <option key={k} value={k}>{MEMBER_ROLE_LABELS[k]}</option>)}
-                      </select>
+                      {!isMe && peerId && (
+                        <Link to={`/forum/messages?with=${peerId}`} title={`Nhắn tin cho ${name}`} aria-label={`Nhắn tin cho ${name}`}
+                          className="text-xs text-primary-700 hover:text-primary-800 px-2 py-1 rounded hover:bg-primary-50 transition-colors flex-shrink-0">
+                          <Icon name="chat" className="w-3.5 h-3.5 mr-1" />Nhắn tin
+                        </Link>
+                      )}
+                      {/* Role selector (chỉ Admin đổi được); người khác chỉ thấy nhãn vai trò */}
+                      {canManageMembers ? (
+                        <select
+                          className="text-xs border border-gray-200 rounded-lg px-2 py-1.5 bg-white focus:outline-none focus:ring-1 focus:ring-primary-400"
+                          value={m.role || 'MEMBER'}
+                          onChange={e => updateRoleMut.mutate({ memberId: m.id, role: e.target.value })}
+                          disabled={!canModify || updateRoleMut.isPending}
+                        >
+                          {ROLE_OPTIONS.map(k => <option key={k} value={k}>{MEMBER_ROLE_LABELS[k]}</option>)}
+                        </select>
+                      ) : (
+                        <span className={`text-xs font-medium px-2 py-1 rounded-lg border flex-shrink-0 ${m.role === 'LEAD' ? 'bg-primary-50 text-primary-700 border-primary-200' : 'bg-gray-50 text-gray-600 border-gray-200'}`}>
+                          {MEMBER_ROLE_LABELS[m.role] || 'Thành viên'}
+                        </span>
+                      )}
                       {/* Nút xóa thành viên (chỉ Admin) */}
                       {canModify && (
                         <button
@@ -2431,6 +2488,7 @@ export default function WorkspacePage() {
                           Xóa
                         </button>
                       )}
+                      </div>
                     </div>
                   );
                 })}
@@ -2633,6 +2691,18 @@ export default function WorkspacePage() {
           </div>
         </div>
       ) : null}
+
+      {/* Thẻ thông tin thành viên */}
+      {memberCard && (
+        <MemberInfoCard
+          person={memberCard.person}
+          stats={memberCard.stats}
+          isMe={memberCard.person.userId === user?.id}
+          profileLink={memberCard.profileLink}
+          onShowTasks={memberCard.memberId ? () => { setFilters(f => ({ ...f, assignee_id: memberCard.memberId })); setActiveSection('board'); } : null}
+          onClose={() => setMemberCard(null)}
+        />
+      )}
 
       {/* Tùy chỉnh bảng (Admin / Lead) */}
       {showSettings && canEdit && (

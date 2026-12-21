@@ -242,14 +242,14 @@ async function seed(t) {
   const firstPost = {};
   SPECS.forEach((sp) => { firstPost[sp[0]] = Math.max(firstPost[sp[0]] || 0, sp[6]); });
   const users = []; const userRoles = []; const companyRows = [];
-  const companies = {}; // key → { id, userId, name, address, hr, ... }
+  const companies = {}; // key → { id, userId, name, address, ... }
   for (const c of COMPANIES) {
     const email = `hr.${c.key}${DEMO_DOMAIN}`;
     const uid = id('user', email);
     const created = ago(Math.max(c.daysAgo, (firstPost[c.key] || 0) + 2));
     const logoFile = `demo-logo-${c.key}.png`;
     const logo = hasFile('images', logoFile) ? `/uploads/images/${logoFile}` : null;
-    users.push({ id: uid, email, password_hash: passwordHash, full_name: c.hr, avatar_url: logo, status: 'ACTIVE', email_verified: true, created_at: created, updated_at: created });
+    users.push({ id: uid, email, password_hash: passwordHash, full_name: c.name, avatar_url: logo, status: 'ACTIVE', email_verified: true, created_at: created, updated_at: created });
     userRoles.push({ user_id: uid, role_id: roles.EMPLOYER });
     companies[c.key] = { ...c, id: id('company', c.key), userId: uid };
     companyRows.push({
@@ -257,9 +257,9 @@ async function seed(t) {
       website: c.website || `https://${c.key}.vn`, logo_url: logo, description: c.description, verification_status: c.verification,
       company_email_verified: c.verification === 'VERIFIED', created_at: created, updated_at: created,
     });
-    addLog(uid, c.hr, 'EMPLOYER', 'USER_REGISTER', 'user', uid, c.hr, `${c.hr} (${email}) đã đăng ký tài khoản mới với vai trò EMPLOYER`, {}, created);
+    addLog(uid, c.name, 'EMPLOYER', 'USER_REGISTER', 'user', uid, c.name, `${c.name} (${email}) đã đăng ký tài khoản mới với vai trò EMPLOYER`, {}, created);
   }
-  if (fptCompany) companies.fpt = { key: 'fpt', id: fptCompany.id, userId: fptCompany.user_id, name: fptCompany.name, address: fptCompany.address, hr: fptCompany.full_name, description: 'Tập đoàn công nghệ hàng đầu Việt Nam, triển khai các dự án chuyển đổi số cho khách hàng trong và ngoài nước. Môi trường chuyên nghiệp, nhiều cơ hội học hỏi và thăng tiến.' };
+  if (fptCompany) companies.fpt = { key: 'fpt', id: fptCompany.id, userId: fptCompany.user_id, name: fptCompany.name, address: fptCompany.address, description: 'Tập đoàn công nghệ hàng đầu Việt Nam, triển khai các dự án chuyển đổi số cho khách hàng trong và ngoài nước. Môi trường chuyên nghiệp, nhiều cơ hội học hỏi và thăng tiến.' };
 
   // ── 3. Ứng viên ──
   const people = [];
@@ -474,7 +474,7 @@ async function seed(t) {
           last = when;
           histRows.push({ id: id('hist', aid, ci), application_id: aid, status: s, note: NOTES[s], changed_at: when });
           if (ci > 0) {
-            addLog(co.userId, co.hr, 'EMPLOYER', 'APPLICATION_STATUS_CHANGED', 'application', aid, title, `Đơn ứng tuyển của ${c.full} đã chuyển sang trạng thái: ${APP_STATUS_LABEL[s]}`, { job_post_id: jid }, when, chain[ci - 1], s);
+            addLog(co.userId, co.name, 'EMPLOYER', 'APPLICATION_STATUS_CHANGED', 'application', aid, title, `Đơn ứng tuyển của ${c.full} đã chuyển sang trạng thái: ${APP_STATUS_LABEL[s]}`, { job_post_id: jid }, when, chain[ci - 1], s);
             if (s !== 'PENDING' && (NOW - when) / MS_DAY <= 14) {
               const T = {
                 VIEWED: ['Hồ sơ của bạn đã được xem', `${co.name} đã xem hồ sơ ứng tuyển vị trí "${title}" của bạn.`],

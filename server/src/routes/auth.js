@@ -12,7 +12,7 @@ const limits = require('../middleware/rateLimit');
 router.post('/register', limits.register, [
   body('email').isEmail().withMessage('Email không hợp lệ'),
   body('password').isLength({ min: 8 }).withMessage('Mật khẩu tối thiểu 8 ký tự'),
-  body('full_name').notEmpty().withMessage('Vui lòng nhập họ và tên'),
+  body('full_name').notEmpty().withMessage('Vui lòng nhập họ tên hoặc tên doanh nghiệp'),
 ], validate, register);
 
 router.get('/verify-email/:token', limits.tokenAttempts, verifyEmail);

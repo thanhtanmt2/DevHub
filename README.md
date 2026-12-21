@@ -92,6 +92,8 @@ npm run db:import
 
 > Lệnh này **xóa và tạo lại toàn bộ bảng** trong cơ sở dữ liệu ghi ở `server/.env`. Chỉ chạy khi cài mới hoặc muốn đưa dữ liệu về ban đầu.
 
+Trước buổi demo, chạy thêm `npm run db:prepare-demo` để làm mới mốc thời gian (tin còn hạn nộp, lịch phỏng vấn sắp tới, task đang làm) và dữ liệu của ba tài khoản demo `admin@devhub.vn`, `employer@fpt.com`, `dev1@gmail.com`. Lệnh chạy lại được nhiều lần.
+
 ### 4. Đặt mật khẩu để đăng nhập
 
 Dữ liệu mẫu có sẵn tài khoản cho cả ba vai trò:

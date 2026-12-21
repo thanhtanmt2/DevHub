@@ -251,7 +251,7 @@ exports.getMyProjectApplications = async (req, res, next) => {
       include: [
         {
           model: ProjectJob,
-          include: [{ model: Project, attributes: ['id', 'name'] }]
+          include: [{ model: Project, attributes: ['id', 'name', 'status'] }]
         },
         // Ứng viên rê chuột vào tên người phỏng vấn để xem chức danh và email liên hệ
         { model: Interviewer, attributes: ['id', 'name', 'title', 'email'] },
@@ -1030,15 +1030,27 @@ exports.adminDeleteInterviewer = async (req, res, next) => {
   } catch (error) { next(error); }
 };
 
-// GET /api/admin/interviews — Lấy toàn bộ lịch phỏng vấn + danh sách người phỏng vấn
+// Ca phỏng vấn còn cần theo dõi: dự án còn đang tuyển (lên kế hoạch / đang tuyển), hoặc ca chưa có kết quả.
+// Dự án đã tuyển xong (đang triển khai / kết thúc) thì lịch cũ không hiện nữa cho đỡ rối; kết quả vẫn xem ở danh sách ứng tuyển của dự án.
+const relevantInterviewWhere = () => ({
+  [Op.or]: [
+    { status: 'INTERVIEW' },
+    { project_job_id: { [Op.in]: sequelize.literal(`(SELECT pj.id FROM project_jobs pj JOIN projects p ON p.id = pj.project_id WHERE p.status IN ('PLANNING', 'RECRUITING'))`) } },
+  ],
+});
+
+// GET /api/admin/interviews — Lấy lịch phỏng vấn còn cần theo dõi + danh sách người phỏng vấn
 exports.adminGetInterviewSchedule = async (req, res, next) => {
   try {
     const interviewers = await ensureInterviewersSynced(req.user);
     const interviews = await ProjectApplication.findAll({
       where: {
         status: { [Op.in]: ['INTERVIEW', 'ACCEPTED', 'REVIEWING', 'REJECTED'] },
-        // Lấy cả ca đã mời nhưng ứng viên chưa chọn giờ (để hiện nhóm "Chờ ứng viên chọn giờ")
-        [Op.or]: [{ interview_time: { [Op.ne]: null } }, { status: 'INTERVIEW' }],
+        [Op.and]: [
+          // Lấy cả ca đã mời nhưng ứng viên chưa chọn giờ (để hiện nhóm "Chờ ứng viên chọn giờ")
+          { [Op.or]: [{ interview_time: { [Op.ne]: null } }, { status: 'INTERVIEW' }] },
+          relevantInterviewWhere(),
+        ],
       },
       include: [
         { model: Interviewer },
@@ -1080,6 +1092,7 @@ exports.getInterviewerPortal = async (req, res, next) => {
       where: {
         [Op.and]: [
           { [Op.or]: [{ interview_time: { [Op.ne]: null } }, { status: 'INTERVIEW' }] },
+          relevantInterviewWhere(),
           {
             [Op.or]: [
               { interviewer_id: interviewer.id },
